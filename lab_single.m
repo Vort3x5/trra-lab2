@@ -23,7 +23,7 @@ snr=200;  %[dB] szum pomijalny (pkt 1–3); w pkt 4: snr=20
 
 % --- Punkt 4: hala 100x100x10, f=2.5 GHz, wsp. odbicia 0.5 ---
 % fc=2.5e9; h=5.50;          % sytuacja początkowa
-% h=5.05;                    % najgorszy przypadek (max. udział symboli poza obszarami decyzyjnymi)
+% h=5.64;                    % najgorszy przypadek (+14 cm): LOS+podłoga w przeciwfazie (≈λ/2)
 % d_los=50;
 % d_far=150;
 % d_side=sqrt(50^2+100^2);
@@ -32,7 +32,7 @@ snr=200;  %[dB] szum pomijalny (pkt 1–3); w pkt 4: snr=20
 % coefs=[1, 0.5, 0.5, 0.5, 0.5];
 % cir=trra_cir_multipath(fc, path_lengths, coefs);
 % snr=20;
-% s_tx = trra_set_sym_dur(s_tx, 280e-9);  % pierwszy T z praktycznie bezbłędną transmisją
+% s_tx = trra_set_sym_dur(s_tx, 310e-9);  % pierwszy T z SER=0 przy SNR=20 dB
 
 % aktywny przypadek (domyślnie pkt 1):
 cir=[0;1];

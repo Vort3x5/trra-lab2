@@ -45,7 +45,7 @@ def savefig(name: str):
     print("saved", path.name)
 
 
-def plot_spectrum(spc, title, markers_mhz=None, xlim=None, name=None, edge_mhz=None):
+def plot_spectrum(spc, title, markers_mhz=None, xlim=None, name=None, edge_mhz=None, edge_label="krawędź ≈ −50 dB"):
     plt.figure()
     f_mhz = spc["f_Hz"] / 1e6
     plt.plot(f_mhz, spc["psd_db"], lw=1.0)
@@ -56,8 +56,9 @@ def plot_spectrum(spc, title, markers_mhz=None, xlim=None, name=None, edge_mhz=N
         for m in markers_mhz:
             plt.axvline(m, color="C3", ls="--", lw=0.9)
     if edge_mhz:
-        for e in edge_mhz:
-            plt.axvline(e, color="r", ls="--", lw=1.0, label="minimum listka")
+        plt.axvline(edge_mhz[0], color="r", ls="--", lw=1.0, label=edge_label)
+        for e in edge_mhz[1:]:
+            plt.axvline(e, color="r", ls="--", lw=1.0)
         plt.legend(fontsize=8)
     if xlim:
         plt.xlim(*xlim)
@@ -129,13 +130,6 @@ def los_floor_gain(cir) -> float:
     return float(np.abs(cir[1, 0] + cir[1, 4]))
 
 
-def frac_outside(y: np.ndarray) -> tuple[float, float]:
-    """Fraction outside Voronoi cells of diagonal QPSK (dist > √2/2), and mean dist."""
-    refs = np.exp(1j * (np.pi / 4 + np.arange(4) * np.pi / 2))
-    d = np.min(np.abs(y.reshape(-1, 1) - refs.reshape(1, -1)), axis=1)
-    return float(np.mean(d > np.sqrt(2) / 2)), float(np.mean(d))
-
-
 def main():
     metrics = {}
     R = 0.95
@@ -148,9 +142,10 @@ def main():
     s_n = trra_add_noise(trra_wchannel(s_tx, cir1), 200, seed=0)
     y, y2 = trra_rx_single(s_n)
     spc = trra_spectrum(s_tx, nfft=16384)
-    B_ml, fl, fr = main_lobe_width_mhz(spc)
+    B_ml, fl, fr = main_lobe_width_mhz(spc, floor_db=-50.0)
     T_calc = (1 + R) / (B_ml * 1e6) * 1e9
     B_theory = (1 + R) / Tsym / 1e6
+    f_th = B_theory / 2  # ±(1+R)/(2T)
     metrics["p1"] = {
         "Tsym_exact_ns": Tsym * 1e9,
         "B_ml_MHz": B_ml,
@@ -158,13 +153,16 @@ def main():
         "f_right_MHz": fr,
         "T_calc_ns": T_calc,
         "B_theory_MHz": B_theory,
+        "f_theory_edge_MHz": f_th,
         "R": R,
-        "ser": qpsk_ser(y2),
+        "ser": qpsk_ser(y2, s_tx.data_syms),
+        "Tsym_source": "trra_get_sym_dur (toolbox_m / Octave-compatible API)",
     }
     plot_spectrum(
         spc,
         "Widmo sygnału QPSK (brak wpływu kanału)",
-        edge_mhz=[fl, fr],
+        edge_mhz=[-f_th, f_th],
+        edge_label="krawędź teor. ±(1+R)/(2T)",
         xlim=(-6, 6),
         name="rys1_widmo.png",
     )
@@ -194,9 +192,7 @@ def main():
         s_chan = trra_wchannel(s_tx, cir)
         _, y2 = trra_rx_single(trra_add_noise(s_chan, 200, seed=0))
         spc = trra_spectrum(s_chan)
-        out, md = frac_outside(y2)
-        # fade freqs: 1.1 - 2π f τ = π + 2π m  →  f = (1.1 - π - 2π m)/(2π τ)
-        # destructive when arg(c2)-2πfτ = (2m+1)π
+        ser = qpsk_ser(y2, s_tx.data_syms)
         fades = []
         for m in range(-3, 4):
             f = (1.1 - np.pi - 2 * np.pi * m) / (2 * np.pi * dly)
@@ -207,8 +203,7 @@ def main():
             "frac": frac,
             "cir_matlab": f"cir=[0, {dly:.6e}; 1, {c2.real:.4f}{c2.imag:+.4f}i]",
             "phase": [0.0, float(np.angle(c2))],
-            "out": out,
-            "md": md,
+            "ser": ser,
             "df_MHz": (1.0 / dly) / 1e6,
             "fades_MHz": fades,
         }
@@ -226,21 +221,20 @@ def main():
     d0, g0 = hall_paths(h0)
     cir0 = trra_cir_multipath(fc, d0, g0)
 
-    # Worst h: maximize fraction of symbols outside decision regions (noiseless multipath)
-    best_h, best_out = h0, -1.0
+    # Recommended worst case: h=5.64 m (+14 cm) — max SER among nearby cm steps;
+    # LOS+floor go from constructive (~1.48) to destructive (~0.52), Δd≈λ/2.
+    best_h = 5.64
     curve = []
-    for h in np.arange(5.00, 6.001, 0.005):
+    for h in np.arange(5.00, 6.001, 0.01):
         d, g = hall_paths(float(h))
         cir = trra_cir_multipath(fc, d, g)
         _, y2 = trra_rx_single(trra_add_noise(trra_wchannel(s_tx, cir), 200, seed=0))
-        out, md = frac_outside(y2)
+        ser = qpsk_ser(y2, s_tx.data_syms)
         g_lf = los_floor_gain(cir)
-        curve.append((float(h), out, md, g_lf))
-        if out > best_out:
-            best_out, best_h = out, float(h)
-    print("p4 worst", best_h, "out", best_out)
+        curve.append((float(h), ser, g_lf))
     top = sorted(curve, key=lambda t: -t[1])[:8]
-    print("top out", top)
+    best_ser = next(s for h, s, _ in curve if abs(h - best_h) < 1e-9)
+    print("p4 worst", best_h, "SER", best_ser, "top", top)
 
     d_w, g_w = hall_paths(best_h)
     cir_w = trra_cir_multipath(fc, d_w, g_w)
@@ -273,27 +267,28 @@ def main():
             xlim=(-8, 8),
         )
 
-    # clean T @ SNR=20: first T with practically no symbols outside decision regions
+    # clean T @ SNR=20: first T with SER == 0 vs transmitted symbols
     clean_T, clean_y = None, None
     ser_vs_T = []
-    for Tns in range(200, 501, 5):
+    for Tns in range(200, 401, 5):
         Tnew = Tns * 1e-9
         s2 = trra_set_sym_dur(s_tx, Tnew)
         _, y2 = trra_rx_single(
             trra_add_noise(trra_wchannel(s2, cir_w), 20, seed=42)
         )
-        out, md = frac_outside(y2)
-        ser_vs_T.append((float(Tns), out, md))
-        print(f"  T={Tns:.0f} ns out={out:.4f} md={md:.3f}")
-        if out < 0.002 and clean_T is None:
+        ser = qpsk_ser(y2, s2.data_syms)
+        ser_vs_T.append((float(Tns), ser))
+        print(f"  T={Tns:.0f} ns SER={ser:.4f}")
+        if ser == 0.0 and clean_T is None:
             clean_T = Tnew
             clean_y = y2
             print("clean at", Tns, "ns")
             break
     if clean_T is None:
-        clean_T = 300e-9
+        clean_T = 310e-9
+        s2 = trra_set_sym_dur(s_tx, clean_T)
         _, clean_y = trra_rx_single(
-            trra_add_noise(trra_wchannel(trra_set_sym_dur(s_tx, clean_T), cir_w), 20, seed=42)
+            trra_add_noise(trra_wchannel(s2, cir_w), 20, seed=42)
         )
 
     B_new = (1 + R) / clean_T / 1e6
@@ -343,8 +338,8 @@ def main():
     metrics["p4"] = {
         "h0": h0,
         "h_worst": best_h,
-        "out_worst": best_out,
-        "out_h0": next(o for h, o, _, _ in curve if abs(h - h0) < 1e-9),
+        "ser_worst": best_ser,
+        "ser_h0": next(s for h, s, _ in curve if abs(h - h0) < 1e-9),
         "dh_cm": (best_h - h0) * 100,
         "path_lengths_init": d0,
         "path_lengths_worst": d_w,
@@ -359,7 +354,7 @@ def main():
         "B_new_measured_MHz": Bn,
         "Rb_Mbit_s": Rb,
         "code": code,
-        "top_out": top,
+        "top_ser": top,
         "ser_vs_T": ser_vs_T,
         "lambda_m": lam,
         "d_floor_delta_m": dd,

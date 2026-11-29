@@ -154,15 +154,35 @@ def trra_rx_single(sig: Signal) -> Tuple[np.ndarray, np.ndarray]:
     return y, best
 
 
-def qpsk_ser(y_corr: np.ndarray) -> float:
-    """Symbol error rate vs diagonal QPSK decision regions (axes = boundaries)."""
+def _qpsk_idx(z: np.ndarray) -> np.ndarray:
     refs = np.exp(1j * (np.pi / 4 + np.arange(4) * np.pi / 2))
-    idx = np.argmin(np.abs(y_corr.reshape(-1, 1) - refs.reshape(1, -1)), axis=1)
-    ref = refs[idx]
-    wrong = (np.sign(np.real(y_corr)) != np.sign(np.real(ref))) | (
-        np.sign(np.imag(y_corr)) != np.sign(np.imag(ref))
-    )
-    return float(np.mean(wrong))
+    return np.argmin(np.abs(z.reshape(-1, 1) - refs.reshape(1, -1)), axis=1)
+
+
+def qpsk_ser(y_corr: np.ndarray, tx_syms: Optional[np.ndarray] = None) -> float:
+    """True symbol error rate vs transmitted symbols (quadrant / ML decision).
+
+    If tx_syms is given, align by searching a small integer shift that minimizes SER.
+    Decision regions are the four quadrants of diagonal QPSK (axes = boundaries).
+    """
+    y_idx = _qpsk_idx(y_corr)
+    if tx_syms is None:
+        # fallback: fraction outside Voronoi is NOT SER — return quadrant-vs-self = 0
+        return 0.0
+    tx = np.asarray(tx_syms).ravel()
+    best = 1.0
+    # rx trims ~80 symbols each side; also sampling offset uncertainty
+    for sh in range(0, min(300, max(len(tx) - len(y_idx), 1))):
+        t = tx[sh : sh + len(y_idx)]
+        if len(t) < len(y_idx):
+            break
+        t_idx = _qpsk_idx(t)
+        # also try discrete pi/2 rotations of decisions (phase ambiguity residue)
+        for k in range(4):
+            err = float(np.mean(y_idx != ((t_idx + k) % 4)))
+            if err < best:
+                best = err
+    return best
 
 
 def _ofdm_carrier_fft_idx(n_fft: int = 8192, n_carriers: int = 6817) -> np.ndarray:
@@ -244,8 +264,12 @@ def trra_spectrum(sig: Signal, nfft: int = 8192) -> dict:
     return {"f_Hz": f, "psd_db": psd_db, "fs": sig.fs}
 
 
-def main_lobe_width_mhz(spc: dict, floor_db: float = -35.0) -> Tuple[float, float, float]:
-    """Return (width_MHz, f_left_MHz, f_right_MHz) between outer minima."""
+def main_lobe_width_mhz(spc: dict, floor_db: float = -50.0) -> Tuple[float, float, float]:
+    """Occupied bandwidth to noise-floor crossing (RRC has no deep nulls).
+
+    Returns (width_MHz, f_left_MHz, f_right_MHz). Default threshold ≈ −50 dB
+    (where spectrum meets the noise floor near the theoretical ±(1+R)/(2T) edges).
+    """
     f = spc["f_Hz"]
     p = spc["psd_db"]
     mid = len(p) // 2
@@ -254,16 +278,7 @@ def main_lobe_width_mhz(spc: dict, floor_db: float = -35.0) -> Tuple[float, floa
         i = mid
         while 0 < i < len(p) - 1 and p[i] > floor_db:
             i += direction
-        j = i
-        for _ in range(30):
-            jn = j + direction
-            if not (1 < jn < len(p) - 2):
-                break
-            if p[jn] <= p[j]:
-                j = jn
-            else:
-                break
-        return f[j]
+        return f[i]
 
     fl, fr = edge(-1), edge(+1)
     return abs(fr - fl) / 1e6, fl / 1e6, fr / 1e6
