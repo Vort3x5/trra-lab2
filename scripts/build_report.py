@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild Boniuk_TRRA_lab2_v04.docx — left-aligned text, mono code, updated numbers."""
+"""Pack out/*.png + metrics.json (from Octave/MATLAB run_all_lab2.m) into the Word report."""
 from __future__ import annotations
 
 import cmath
@@ -57,6 +57,14 @@ def find(paras, substr: str, start: int = 0) -> int:
     raise KeyError(substr)
 
 
+def as_list(x):
+    if x is None:
+        return []
+    if isinstance(x, (list, tuple)):
+        return list(x)
+    return [x]
+
+
 def main():
     m = json.loads((OUT / "metrics.json").read_text())
     shutil.copy2(SRC, DST)
@@ -95,7 +103,7 @@ def main():
     set_text(
         paras[find(paras, "Dokładna wartość czasu")],
         f"Dokładna wartość czasu trwania symbolu:  {Texact:.1f} [ns] "
-        f"(trra_get_sym_dur — toolbox_m, uruchomione w Octave)",
+        f"(trra_get_sym_dur)",
     )
     set_text(
         paras[find(paras, "Skomentować wykresy konstelacji")],
@@ -156,7 +164,7 @@ def main():
             f"dla {m[key]['cir_matlab']}.",
         )
 
-    f3, f4 = m["p3_3"]["fades_MHz"], m["p3_4"]["fades_MHz"]
+    f3, f4 = as_list(m["p3_3"]["fades_MHz"]), as_list(m["p3_4"]["fades_MHz"])
     set_text(
         paras[find(paras, "Skomentować wyniki, zwracając szczególną uwagę na wskazanie związku")],
         "Skomentować wyniki — opóźnienie, zaniki i konstelacja:\n"
@@ -219,8 +227,8 @@ def main():
         f"1) Zmiana h z {p4['h0']:.2f} m na {p4['h_worst']:.2f} m (Δh = +{p4['dh_cm']:.0f} cm) nie zmienia wcale "
         "opóźnień ani |amplitud| składowych poziomych: drogi LOS i od ścian nie zależą od h (Tx i Rx na tej samej "
         "wysokości). Zmienia się wyłącznie droga przez podłogę: "
-        f"τ {p4['cir_init_tau_ns'][4]:.2f} → {p4['cir_worst_tau_ns'][4]:.2f} ns, "
-        f"|c| {p4['cir_init_amp'][4]:.3f} → {p4['cir_worst_amp'][4]:.3f}. "
+        f"τ {as_list(p4['cir_init_tau_ns'])[4]:.2f} → {as_list(p4['cir_worst_tau_ns'])[4]:.2f} ns, "
+        f"|c| {as_list(p4['cir_init_amp'])[4]:.3f} → {as_list(p4['cir_worst_amp'])[4]:.3f}. "
         "Na CIR widać 4 prążki przy 5 składowych, bo dwa odbicia boczne mają to samo τ ≈ 206 ns.\n"
         f"2) λ = c/f = {lam*100:.1f} cm. Droga podłogowa wydłuża się o Δd = {dd:.3f} m ≈ λ/2 "
         f"({dd/lam:.2f}·λ), więc faza obraca się o ≈ {dphi:.2f} rad ≈ π. LOS i podłoga (dzielą tylko ≈4 ns) "
@@ -231,7 +239,7 @@ def main():
         "334 ns ≈ 1.67·T) się nie zmieniają → względna ISI rośnie ~2.5×. SER ≈ "
         f"{100*p4['ser_worst']:.0f}% przy T = 200 ns. Zmiana rozkładu zaników w widmie jest skutkiem ubocznym.\n"
         f"3) Przy T = {Texact:.0f} ns: B ≈ {Bth:.2f} MHz, R_b = 5 Mbit/s, ale SER ≈ {100*p4['ser_worst']:.0f}%. "
-        f"Bezbłędna transmisja (SER = 0) od T ≈ {Tnew:.0f} ns (przy 300 ns SER < 0.1%): "
+        f"Bezbłędna transmisja (SER = 0) od T ≈ {Tnew:.0f} ns: "
         f"B = 1.95/T ≈ {Bnew:.2f} MHz, R_b ≈ {Rb:.2f} Mbit/s. Węższe pasmo → mniejsza wrażliwość na wielodrogowość, "
         "niższa prędkość.",
     )
@@ -325,13 +333,11 @@ def main():
     note = paras[-1].insert_paragraph_before("")
     set_text(
         note,
-        "Uwaga metodyczna: oryginalny toolbox MATLAB z zajęć (binaria MathWorks) nie jest dostępny w tym "
-        "środowisku — MATLAB wymaga licencji MathWorks i nie da się go „skołować” samym nix-shellem bez instalatora "
-        "i aktywacji. Uruchomiono kompatybilny toolbox_m/trra_*.m w GNU Octave (API jak w instrukcji: "
-        "trra_sig_single, trra_get_sym_dur, trra_wchannel, …). Wartość T_sym=200 ns pochodzi z trra_get_sym_dur "
-        "w Octave. Wykresy wygenerowano równoległym silnikiem Python o tej samej fizyce (RRC, LTI, DVB-T 8k). "
-        "Na stanowisku z MATLAB-em: dodać oryginalny toolbox do ścieżki, odpalić lab_single.m / lab_ofdm.m "
-        "i ewentualnie podmienić zrzuty.",
+        "Uwaga metodyczna: symulacje przygotowano w GNU Octave z własną implementacją funkcji o API zgodnym "
+        "z instrukcją (toolbox_m/trra_*; T_sym = 200 ns z trra_get_sym_dur). Wszystkie wykresy i liczby w tym "
+        "sprawozdaniu pochodzą z scripts/run_all_lab2.m. Na stanowisku z oryginalnym toolboxem MATLAB: "
+        "podmienić addpath na ścieżkę toolboxa z zajęć, odpalić te same skrypty i — po weryfikacji — "
+        "podmienić wykresy/liczby na wyniki z zajęć.",
     )
 
     clear_dots(doc)

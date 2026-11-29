@@ -132,7 +132,7 @@ def trra_rx_single(sig: Signal) -> Tuple[np.ndarray, np.ndarray]:
     best_o, best_m = 0, -1.0
     for o in range(sps):
         s = mf[o::sps]
-        m = np.abs(np.mean(s))
+        m = float(np.mean(np.abs(s) ** 2))  # abs(mean)≈0 for balanced QPSK
         if m > best_m:
             best_m, best_o = m, o
     y = mf[best_o::sps]

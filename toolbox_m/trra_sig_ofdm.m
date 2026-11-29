@@ -9,7 +9,7 @@ function sig = trra_sig_ofdm()
   n_sym = 40;
   k0 = n_fft/2 - (n_carriers-1)/2; % 688 → k=3408 at DC
   carrier_idx = k0 + (0:n_carriers-1);
-  rng(2, 'twister');
+  trra_rng(2);
   bits = randi([0 3], n_sym, n_carriers);
   data = exp(1j * (pi/4 + bits * pi/2));
   frames = [];

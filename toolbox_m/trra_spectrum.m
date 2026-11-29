@@ -5,7 +5,11 @@ function spc = trra_spectrum(sig)
     nfft = 2^floor(log2(max(numel(x), 8)));
   end
   hop = floor(nfft/2);
-  win = hanning(nfft);
+  if exist('hanning', 'file')
+    win = hanning(nfft);
+  else
+    win = hann(nfft);
+  end
   acc = zeros(nfft, 1);
   nseg = 0;
   for i = 1:hop:(numel(x)-nfft+1)

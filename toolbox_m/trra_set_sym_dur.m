@@ -1,11 +1,10 @@
 function sig_out = trra_set_sym_dur(sig_in, t)
   % Zmiana czasu trwania symbolu — przebudowa sygnału z tym samym seedem.
-  persistent _
   Tsym = t;
   sps = sig_in.sps;
   beta = sig_in.beta;
   n_sym = numel(sig_in.data_syms);
-  rng(1, 'twister');
+  trra_rng(1);
   bits = randi([0 3], n_sym, 1);
   syms = exp(1j * (pi/4 + bits * pi/2));
   % rrc

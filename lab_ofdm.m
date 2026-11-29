@@ -1,57 +1,57 @@
-clear all
-clc
-close all
+% LAB_OFDM — szablon zgodny z instrukcją TRRA lab2 (OFDM).
+% Na labie: podmień TOOLBOX na oryginalny toolbox trra_*.
+% Pełny zestaw wykresów: scripts/run_all_lab2.m
+
+clear all; clc; close all;
+
+ROOT = fileparts(mfilename('fullpath'));
+TOOLBOX = fullfile(ROOT, 'toolbox_m');
+% TOOLBOX = '/sciezka/do/oryginalnego/toolboxa_trra';  % <- na zajęciach
+addpath(TOOLBOX);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Parametry użyte w sprawozdaniu (Boniuk) — lab2 OFDM
+% edit this section
 
-% Wybrane 4 sąsiadujące podnośne (ok. środka pasma):
-subcarriers_selection=[3406, 3407, 3408, 3409];
-% subcarriers_selection=[]; % wszystkie
-
-snr=200;  %[dB]
-
-% --- Punkt 5: brak wpływu kanału ---
-% cir=[0;1];
-
-% --- Punkt 6: dwa promienie, Δτ = 1/10/50/80 us ---
-% cir=[0, 1e-6;  1, 0.56*exp(1i*0.2)];
-% cir=[0, 10e-6; 1, 0.56*exp(1i*0.2)];
-% cir=[0, 50e-6; 1, 0.56*exp(1i*0.2)];
-% cir=[0, 80e-6; 1, 0.56*exp(1i*0.2)];
-
-cir=[0;1];
+subcarriers_selection = [3406, 3407, 3408, 3409];
+% subcarriers_selection = []; % all of them
+snr = 200;
+cir = [0; 1];
+% cir = [0, 1e-6;  1, 0.56*exp(1i*0.2)];
+% cir = [0, 10e-6; 1, 0.56*exp(1i*0.2)];
+% cir = [0, 50e-6; 1, 0.56*exp(1i*0.2)];
+% cir = [0, 80e-6; 1, 0.56*exp(1i*0.2)];
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-
 figure(1);
-trra_plot_cir(cir); 
+trra_plot_cir(cir);
 
-s_tx=trra_sig_ofdm();
+s_tx = trra_sig_ofdm();
 
-s_chan=trra_wchannel(s_tx,cir);
-s_noise=trra_add_noise(s_chan,snr);
+s_chan = trra_wchannel(s_tx, cir);
+s_noise = trra_add_noise(s_chan, snr);
 
-s_rx=trra_rx_ofdm(s_noise,subcarriers_selection);
+s_rx = trra_rx_ofdm(s_noise, subcarriers_selection);
 
 figure(2)
-spc=trra_spectrum(s_tx);
-trra_plot_spectrum(spc,'Tx');
+spc = trra_spectrum(s_tx);
+trra_plot_spectrum(spc, 'Tx');
 
 figure(3)
-spc=trra_spectrum(s_chan);
-trra_plot_spectrum(spc,'Channel output (noiseless)');
+spc = trra_spectrum(s_chan);
+trra_plot_spectrum(spc, 'Channel output (noiseless)');
 
 figure(4)
-spc=trra_spectrum(s_noise);
-trra_plot_spectrum(spc,'Channel output (noisy)');
-% Markery na wybranych podnośnych (częstotliwości w MHz względem środka):
-% Δf ≈ 1.116 kHz; k=3406..3409 → ok. -0.0022 … +0.0011 MHz
-trra_marker([-0.002232, -0.001116, 0.0, 0.001116]);
+spc = trra_spectrum(s_noise);
+trra_plot_spectrum(spc, 'Channel output (noisy)');
+% Markery: częstotliwości wybranych podnośnych [MHz] względem środka (wzór 3.1)
+df = s_tx.df;
+N = s_tx.n_carriers;
+f_MHz = ((subcarriers_selection - (N-1)/2) * df) / 1e6;
+trra_marker(f_MHz);
 
 figure(5)
-plot(s_rx,'o');
+plot(s_rx, 'o');
 axis equal
 axis square
 grid on

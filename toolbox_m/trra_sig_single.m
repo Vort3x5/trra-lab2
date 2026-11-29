@@ -4,7 +4,7 @@ function sig = trra_sig_single()
   sps = 8;
   beta = 0.95;
   n_sym = 5000;
-  rng(1, 'twister');
+  trra_rng(1);
   bits = randi([0 3], n_sym, 1);
   syms = exp(1j * (pi/4 + bits * pi/2));
   pulse = local_rrc(8, sps, beta);

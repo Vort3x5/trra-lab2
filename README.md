@@ -6,25 +6,35 @@ TRRA (Transmisja radiowa) — laboratorium 2: propagacja wielodrogowa (QPSK + OF
 
 - `Boniuk_TRRA_lab2_v04.docx` — sprawozdanie
 - `TRRA_2_instrukcja_v04.pdf` — instrukcja
-- `lab_single.m` / `lab_ofdm.m` — skrypty MATLAB
-- `toolbox/` + `scripts/` — symulator i generowanie wyników
-- `out/` — wykresy i `metrics.json`
+- `lab_single.m` / `lab_ofdm.m` — szablony jak w instrukcji (podmiana `addpath` na labie)
+- `scripts/run_all_lab2.m` — **pełna generacja wykresów + `out/metrics.json`** (Octave/MATLAB)
+- `toolbox_m/` — implementacja API `trra_*` zgodna z instrukcją
+- `scripts/build_report.py` — tylko wkleja gotowe PNG + liczby do docx
+- `out/` — wykresy PNG i metrics
 
-## Uruchomienie
+## Pipeline (Octave → Word)
 
-### Octave (API `trra_*` jak w instrukcji)
+Wszystkie wyniki i wykresy powstają w Octave/MATLAB z tych samych skryptów, które odpalisz na labie:
+
+```bash
+cd lab2
+nix-shell -p octave xvfb-run ghostscript --run \
+  'xvfb-run -a octave -q --eval "cd(pwd); run('"'"'scripts/run_all_lab2.m'"'"')"'
+
+nix-shell -p python3Packages.python-docx --run \
+  'python3 scripts/build_report.py'
+```
+
+Na stanowisku MATLAB: w `run_all_lab2.m` / `lab_*.m` podmień
+
+```matlab
+TOOLBOX = fullfile(ROOT, 'toolbox_m');
+```
+
+na ścieżkę oryginalnego toolboxa z zajęć i odpal te same skrypty. Porównujesz te same przypadki, nie dwa różne programy.
+
+## Szybki test toolboxa
 
 ```bash
 nix-shell -p octave --run 'octave -q scripts/verify_octave.m'
-# lab_single.m / lab_ofdm.m:
-nix-shell -p octave --run 'octave -q --eval "addpath(\"toolbox_m\"); lab_single"'
-```
-
-Na stanowisku z MATLAB-em: podmień `toolbox_m` na oryginalny toolbox z zajęć.
-
-### Wykresy + sprawozdanie (Python)
-
-```bash
-nix-shell -p python3Packages.numpy python3Packages.matplotlib python3Packages.scipy \
-  python3Packages.python-docx --run 'python3 scripts/run_lab2.py && python3 scripts/build_report.py'
 ```

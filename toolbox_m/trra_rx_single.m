@@ -19,10 +19,11 @@ function [y, y_corr] = trra_rx_single(sig)
   end
   h = h / sqrt(sum(h.^2));
   mf = conv(sig.x, flipud(h(:)), 'same');
+  % Timing: mean(|s|^2) — abs(mean(s))≈0 dla zrównoważonego QPSK i jest niestabilne.
   best_o = 0; best_m = -1;
   for o = 0:sps-1
     s = mf(1+o:sps:end);
-    m = abs(mean(s));
+    m = mean(abs(s).^2);
     if m > best_m
       best_m = m; best_o = o;
     end
