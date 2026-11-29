@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Fill Nazwisko_TRRA_lab2 template -> Boniuk_TRRA_lab2_v04.docx"""
+"""Rebuild Boniuk_TRRA_lab2_v04.docx from template + metrics/figures."""
 from __future__ import annotations
 
+import cmath
 import json
+import math
 import shutil
-from copy import deepcopy
 from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt
+from docx.shared import Cm
 from docx.text.paragraph import Paragraph
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,49 +21,37 @@ SRC = ROOT / "Nazwisko_TRRA_lab2_v04.docx"
 DST = ROOT / "Boniuk_TRRA_lab2_v04.docx"
 
 
-def set_runs(p: Paragraph, text: str):
-    if not p.runs:
-        p.add_run(text)
-        return
-    p.runs[0].text = text
-    for r in p.runs[1:]:
-        r.text = ""
+def set_text(p: Paragraph, text: str):
+    """Replace paragraph text; '\n' → soft line breaks. Plain Unicode, no LaTeX."""
+    for child in list(p._p):
+        if child.tag == qn("w:r"):
+            p._p.remove(child)
+    parts = text.split("\n")
+    for i, part in enumerate(parts):
+        run = p.add_run(part)
+        if i < len(parts) - 1:
+            run.add_break()
 
 
-def insert_picture_after(paragraph: Paragraph, image_path: Path, width_cm: float = 15.5):
-    """Replace dotted placeholder paragraph with image, or add image in a new para after."""
-    new_p = paragraph.insert_paragraph_before("") if False else None
-    # Add picture in this paragraph (clear first)
-    for r in paragraph.runs:
-        r.text = ""
-    run = paragraph.runs[0] if paragraph.runs else paragraph.add_run()
-    run.add_picture(str(image_path), width=Cm(width_cm))
-    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+def clear_dots(doc: Document):
+    for p in doc.paragraphs:
+        t = p.text.strip()
+        if t and set(t) <= {".", " ", "…"}:
+            set_text(p, "")
 
 
-def add_picture_paragraph_before(paragraph: Paragraph, image_path: Path, width_cm: float = 15.0):
+def add_pic_before(paragraph: Paragraph, image: Path, width_cm: float = 14.5):
     new_p = paragraph.insert_paragraph_before("")
     new_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    new_p.add_run().add_picture(str(image_path), width=Cm(width_cm))
+    new_p.add_run().add_picture(str(image), width=Cm(width_cm))
     return new_p
 
 
-def fill_cir_table(table, delays, amps, phases):
-    """Table rows: Opóźnienie | Amplituda | Faza — columns: label + values."""
-    # template: row0 delays, row1 amps, row2 phases; col0 label, col1.. values
-    n = len(delays)
-    # ensure enough columns: label + n (+ maybe trailing -)
-    while len(table.columns) < n + 1:
-        table.add_column(Cm(2))
-    for ci in range(1, len(table.columns)):
-        if ci - 1 < n:
-            table.rows[0].cells[ci].text = f"{delays[ci-1]:.3f}".rstrip("0").rstrip(".")
-            table.rows[1].cells[ci].text = f"{amps[ci-1]:.4f}"
-            table.rows[2].cells[ci].text = f"{phases[ci-1]:.3f}"
-        else:
-            table.rows[0].cells[ci].text = "-"
-            table.rows[1].cells[ci].text = "-"
-            table.rows[2].cells[ci].text = "-"
+def find(paras, substr: str, start: int = 0) -> int:
+    for i, p in enumerate(paras[start:], start):
+        if substr in p.text:
+            return i
+    raise KeyError(substr)
 
 
 def main():
@@ -71,87 +61,80 @@ def main():
     paras = list(doc.paragraphs)
 
     # --- header ---
-    set_runs(paras[0], "Grupa nr ........  data: 29.11.2026")
-    set_runs(paras[1], "Wykonawcy:")
-    set_runs(paras[2], "Boniuk")
-    set_runs(paras[3], "")
+    set_text(paras[0], "Grupa nr ........  data: 29.11.2026")
+    set_text(paras[1], "Wykonawcy:")
+    set_text(paras[2], "Szymon Boniuk")
+    set_text(paras[3], "")
 
     # ========== PUNKT 1 ==========
-    # tables[0] already filled with 0,1,0
-    # cir matlab already cir=[0;1]
-    # Find placeholder paras by content
-    def find(substr: str, start=0):
-        for i, p in enumerate(paras[start:], start):
-            if substr in p.text:
-                return i
-        raise KeyError(substr)
-
-    i = find("Rys. 1 Widmo")
-    add_picture_paragraph_before(paras[i], OUT / "rys1_widmo.png", 14.5)
-    # also add constellation near comment
-    i_c = find("Skomentować wykresy konstelacji")
-    add_picture_paragraph_before(paras[i_c], OUT / "rys1_konstelacje.png", 14.0)
-
     B = m["p1"]["B_ml_MHz"]
+    fl = m["p1"]["f_left_MHz"]
+    fr = m["p1"]["f_right_MHz"]
     Tcalc = m["p1"]["T_calc_ns"]
     Texact = m["p1"]["Tsym_exact_ns"]
-    set_runs(
-        paras[find("Szerokość listka głównego")],
-        f"Szerokość listka głównego widma: {B:.3f} [MHz]",
-    )
-    set_runs(paras[find("Roll-off")], "Roll-off: R= 0.95")
-    set_runs(
-        paras[find("Obliczenia:")],
+    Bth = m["p1"]["B_theory_MHz"]
+
+    i = find(paras, "Rys. 1 Widmo")
+    add_pic_before(paras[i], OUT / "rys1_widmo.png", 15.0)
+    i_c = find(paras, "Skomentować wykresy konstelacji")
+    add_pic_before(paras[i_c], OUT / "rys1_konstelacje.png", 14.0)
+
+    set_text(paras[find(paras, "Szerokość listka głównego")], f"Szerokość listka głównego widma: {B:.3f} [MHz]")
+    set_text(paras[find(paras, "Roll-off")], "Roll-off: R = 0.95")
+    set_text(
+        paras[find(paras, "Obliczenia:")],
         "Obliczenia:\n"
-        f"Dla filtru RC szerokość pasma (listka głównego między minimami) wynosi B = (1+R)/T_sym.\n"
-        f"Stąd T_sym = (1+R)/B = (1+0.95)/({B:.6f}·10^6) s = {Tcalc:.1f} ns.",
+        f"Odczyt minimów listka (data tip / markery): f₋ ≈ {fl:.3f} MHz, f₊ ≈ {fr:.3f} MHz,\n"
+        f"B = f₊ − f₋ = {B:.3f} MHz.\n"
+        f"Dla filtru o roll-off R = 0.95: T_sym = (1+R)/B = 1.95 / ({B:.6f}·10⁶) s = {Tcalc:.1f} ns.\n"
+        f"Wartość teoretyczna dla T = {Texact:.0f} ns: B_th = (1+R)/T = {Bth:.2f} MHz "
+        f"(różnica odczytu {abs(Bth-B):.2f} MHz wynika z dyskretnej rozdzielczości widma).",
     )
-    set_runs(
-        paras[find("Obliczona wartość czasu")],
-        f"Obliczona wartość czasu trwania symbolu: {Tcalc:.1f} [ns]",
-    )
-    set_runs(
-        paras[find("Dokładna wartość czasu")],
-        f"Dokładna wartość czasu trwania symbolu:  {Texact:.1f} [ns]",
-    )
-    set_runs(
-        paras[find("Skomentować wykresy konstelacji")],
+    set_text(paras[find(paras, "Obliczona wartość czasu")], f"Obliczona wartość czasu trwania symbolu: {Tcalc:.1f} [ns]")
+    set_text(paras[find(paras, "Dokładna wartość czasu")], f"Dokładna wartość czasu trwania symbolu:  {Texact:.1f} [ns]")
+    set_text(
+        paras[find(paras, "Skomentować wykresy konstelacji")],
         "Skomentować wykresy konstelacji uzyskane w odbiorniku:\n"
-        "Przy braku wpływu kanału (cir=[0;1], SNR=200 dB) konstelacja QPSK przed i po korekcji "
-        "amplitudy/fazy jest niemal identyczna: cztery zwarte skupiska w punktach e^{j(π/4+kπ/2)}. "
-        "Korekcja nie wprowadza istotnej zmiany, bo kanał nie rotuje ani nie tłumi sygnału. "
-        "Rozmycie punktów wynika wyłącznie z resztkowych efektów filtracji RRC / synchronizacji. "
-        f"Odczytana szerokość listka ({B:.3f} MHz) daje T≈{Tcalc:.1f} ns, blisko wartości dokładnej "
-        f"{Texact:.0f} ns (różnica ~{abs(Tcalc-Texact):.1f} ns wynika z dyskretnego odczytu widma).",
+        "Przy cir = [0; 1] i SNR = 200 dB konstelacja QPSK przed i po korekcji amplitudy/fazy jest niemal "
+        "identyczna: cztery zwarte skupiska w punktach exp(j(π/4 + k·π/2)). Korekcja nie wprowadza istotnej "
+        "zmiany, bo kanał nie rotuje ani nie tłumi sygnału. Niewielkie rozmycie punktów to efekt skończonej "
+        "długości filtrów pierwiastkowo-cosinusowych (RRC) w nadajniku i odbiorniku (łącznie charakterystyka "
+        "typu raised-cosine) oraz dyskretnego próbkowania. "
+        f"Odczytana szerokość listka {B:.3f} MHz daje T ≈ {Tcalc:.1f} ns, blisko wartości dokładnej "
+        f"{Texact:.0f} ns z trra_get_sym_dur.",
     )
 
     # ========== PUNKT 2 ==========
-    import cmath
-
     h1 = 0.12 * cmath.exp(1j * 0.7)
     t1 = doc.tables[1]
     t1.rows[0].cells[1].text = "0"
     t1.rows[1].cells[1].text = f"{abs(h1):.4f}"
     t1.rows[2].cells[1].text = f"{cmath.phase(h1):.3f}"
-    set_runs(paras[find("cir=", find("Punkt 2"))], f"cir=[0; {h1.real:.6f}{h1.imag:+.6f}i]")
+    set_text(paras[find(paras, "cir=", find(paras, "Punkt 2"))], m["p2"]["cir_matlab"])
 
-    i = find("Rys. 2.1")
-    add_picture_paragraph_before(paras[i], OUT / "rys2_1_widmo.png", 14.0)
-    i = find("Rys. 2.2")
-    add_picture_paragraph_before(paras[i], OUT / "rys2_2_konstelacje.png", 14.0)
-    set_runs(
-        paras[find("Skomentować wpływ kanału wąskopasmowego")],
+    add_pic_before(paras[find(paras, "Rys. 2.1")], OUT / "rys2_1_widmo.png", 14.0)
+    add_pic_before(paras[find(paras, "Rys. 2.2")], OUT / "rys2_2_konstelacje.png", 14.0)
+    set_text(
+        paras[find(paras, "Skomentować wpływ kanału wąskopasmowego")],
         "Skomentować wpływ kanału wąskopasmowego na kształt widma i konstelacji:\n"
-        f"Przyjęto h1 = {h1.real:.4f}{h1.imag:+.4f}i (|h1|={abs(h1):.2f}≪1, arg(h1)={cmath.phase(h1):.3f} rad ≠ kπ/4). "
-        "Widmo na wyjściu kanału zachowuje kształt listka głównego sygnału QPSK — kanał wąskopasmowy "
-        "wprowadza tylko stałe (w paśmie sygnału) tłumienie i przesunięcie fazy, bez zaników selektywnych. "
-        "Przed korekcją konstelacja jest mocno ściśnięta (mała |h1|) i obrócona o arg(h1). "
-        "Po korekcji amplitudy i fazy punkty wracają do nominalnych pozycji QPSK — pojedynczy współczynnik "
-        "zespolony w pełni kompensuje kanał płaski w częstotliwości.",
+        f"Przyjęto h₁ = {h1.real:.4f}{h1.imag:+.4f}i (|h₁| = {abs(h1):.2f} ≪ 1, arg(h₁) = {cmath.phase(h1):.3f} rad ≠ k·π/4).\n"
+        f"Tłumienie kanału: 20·log₁₀(|h₁|) ≈ {m['p2']['att_dB']:.1f} dB. Na wykresie widma tego nie widać, "
+        "bo widmo jest znormalizowane do 0 dB — kształt listka pozostaje niezmieniony (kanał płaski w paśmie sygnału, "
+        "bez zaników selektywnych).\n"
+        f"Przed korekcją konstelacja jest silnie ściśnięta i obrócona: punkty z nominalnego kąta π/4 ≈ 45° "
+        f"przechodzą na ≈ {m['p2']['angle_deg_after']:.0f}°, czyli tuż przy granicy obszarów decyzyjnych (osie I/Q). "
+        "Bez korekcji odbiór byłby więc zawodny mimo braku szumu. Po korekcji jednego współczynnika zespolonego "
+        "punkty wracają na nominalne pozycje QPSK — kanał wąskopasmowy jest w pełni kompensowany.",
     )
 
     # ========== PUNKT 3 ==========
-    # tables 2..5 for four cases
+    start3 = find(paras, "Punkt 3")
+    cir_idxs = []
+    for i, p in enumerate(paras[start3:], start3):
+        if p.text.strip().startswith("cir=") or p.text.strip() == "cir=":
+            cir_idxs.append(i)
+        if "Punkt 4" in p.text:
+            break
     for k in range(4):
         key = f"p3_{k+1}"
         dly = m[key]["delay_ns"]
@@ -163,196 +146,203 @@ def main():
         tbl.rows[1].cells[2].text = "1"
         tbl.rows[2].cells[1].text = "0"
         tbl.rows[2].cells[2].text = f"{ph:.3f}"
-        # find cir= under punkt 3 sequentially
-    # set cir= lines for p3 — search all
-    cir_lines = [i for i, p in enumerate(paras) if p.text.strip().startswith("cir=") or p.text.strip() == "cir="]
-    # expected order: p2, p3.1, p3.2, p3.3, p3.4, ...
-    # We already set p2. Next four:
-    p3_cir_idx = []
-    for i, p in enumerate(paras):
-        if "Punkt 3" in p.text:
-            start = i
-            break
-    for i, p in enumerate(paras[start:], start):
-        if p.text.strip().startswith("cir=") or p.text.strip() == "cir=":
-            p3_cir_idx.append(i)
-        if "Punkt 4" in p.text:
-            break
-    for k, idx in enumerate(p3_cir_idx[:4]):
-        set_runs(paras[idx], m[f"p3_{k+1}"]["cir_matlab"])
-
-    for k in range(4):
-        cap = f"Rys. 3.{k+1}"
-        i = find(cap)
-        add_picture_paragraph_before(paras[i], OUT / f"rys3_{k+1}.png", 15.0)
-        # update caption to include cir
-        set_runs(
+        if k < len(cir_idxs):
+            set_text(paras[cir_idxs[k]], m[key]["cir_matlab"])
+        i = find(paras, f"Rys. 3.{k+1}")
+        add_pic_before(paras[i], OUT / f"rys3_{k+1}.png", 15.0)
+        set_text(
             paras[i],
             f"Rys. 3.{k+1} Widmo (po lewej) oraz wykres konstelacji po korekcji (po prawej) "
-            f"dla kanału o odpowiedzi impulsowej {m[f'p3_{k+1}']['cir_matlab']}.",
+            f"dla kanału o odpowiedzi impulsowej {m[key]['cir_matlab']}.",
         )
 
-    set_runs(
-        paras[find("Skomentować wyniki, zwracając szczególną uwagę na wskazanie związku")],
-        "Skomentować wyniki, zwracając szczególną uwagę na wskazanie związku pomiędzy opóźnieniem "
-        "drugiej składowej, rozkładem zaników selektywnych oraz stopniem zniekształcenia konstelacji:\n"
-        "Dla dwóch składowych o równej mocy odstęp zaników selektywnych wynosi Δf≈1/Δτ. "
-        f"Przy Δτ=0.05·T_sym ({m['p3_1']['delay_ns']:.0f} ns) zaniki są rzadkie (Δf≈100 MHz) — w paśmie sygnału "
-        "kanał jest prawie płaski, konstelacja po korekcji pozostaje zwarta (4 punkty). "
-        f"Dla Δτ=0.1·T_sym ({m['p3_2']['delay_ns']:.0f} ns) pojawia się lekka selektywność i lekkie rozmycie. "
-        f"Przy Δτ=0.5·T_sym ({m['p3_3']['delay_ns']:.0f} ns) Δf≈10 MHz jest porównywalne z pasmem sygnału — "
-        "widmo ma wyraźne wcięcia, a ISI daje charakterystyczny rozpad każdego punktu QPSK na pod-skupiska. "
-        f"Dla Δτ=1.1·T_sym ({m['p3_4']['delay_ns']:.0f} ns) zaniki są gęste, widmo silnie pofalowane, "
-        "konstelacja najbardziej zniekształcona (silne ISI). "
-        "Wniosek: im większe opóźnienie drugiej składowej, tym gęstsze zaniki selektywne i tym silniejsze "
-        "zniekształcenie konstelacji przy korekcji tylko jednym współczynnikiem zespolonym.",
+    f3 = m["p3_3"]["fades_MHz"]
+    f4 = m["p3_4"]["fades_MHz"]
+    set_text(
+        paras[find(paras, "Skomentować wyniki, zwracając szczególną uwagę na wskazanie związku")],
+        "Skomentować wyniki — związek opóźnienia, zaników selektywnych i konstelacji:\n"
+        "Dla dwóch składowych o równej mocy zaniki są całkowite (transmitancja spada do zera) — widać ostre "
+        "dziury do −60 dB na rys. 3.3 i 3.4. Odstęp zaników Δf ≈ 1/Δτ; położenie wyznacza różnica faz 1.1 rad: "
+        "f = (1.1 − π − 2πm)/(2π·Δτ).\n"
+        f"• Δτ = 0.05·T ({m['p3_1']['delay_ns']:.0f} ns): Δf ≈ {m['p3_1']['df_MHz']:.0f} MHz — w paśmie ≈9.5 MHz "
+        "brak zaników (0). Konstelacja bez błędów, ale każdy punkt już rozpada się na 4 pod-skupiska (początek ISI).\n"
+        f"• Δτ = 0.1·T ({m['p3_2']['delay_ns']:.0f} ns): Δf ≈ {m['p3_2']['df_MHz']:.0f} MHz — nadal 0 zaników w paśmie; "
+        "pod-skupiska ISI wyraźniejsze, nadal bez wyjścia poza obszary decyzyjne.\n"
+        f"• Δτ = 0.5·T ({m['p3_3']['delay_ns']:.0f} ns): Δf ≈ {m['p3_3']['df_MHz']:.0f} MHz; zanik przy "
+        f"f ≈ {f3[0]:.2f} MHz (1 zanik w paśmie). Konstelacja silnie rozbita na pod-skupiska, ale symbole "
+        "jeszcze mieszczą się w obszarach decyzyjnych (brak błędów).\n"
+        f"• Δτ = 1.1·T ({m['p3_4']['delay_ns']:.0f} ns): Δf ≈ {m['p3_4']['df_MHz']:.1f} MHz; zaniki przy "
+        f"≈ {f4[1]:.2f} MHz i ≈ {f4[0]:.2f} MHz (2 zaniki w paśmie). Konstelacja najbardziej zniekształcona — "
+        f"ok. {100*m['p3_4']['out']:.0f}% symboli wychodzi poza obszary decyzyjne (błędy).\n"
+        "Wniosek: większe Δτ → gęstsze i głębsze zaniki + silniejsze ISI → gorsza konstelacja przy korekcji "
+        "tylko jednym współczynnikiem zespolonym.",
     )
 
     # ========== PUNKT 4 ==========
-    set_runs(
-        paras[find("Fragment kodu do obliczania")],
-        "Fragment kodu do obliczania odpowiedzi impulsowej:",
-    )
-    # next dotted para
-    i_code = find("Fragment kodu do obliczania") + 1
-    set_runs(paras[i_code], m["p4"]["code"])
+    p4 = m["p4"]
+    set_text(paras[find(paras, "Fragment kodu do obliczania")], "Fragment kodu do obliczania odpowiedzi impulsowej:")
+    set_text(paras[find(paras, "Fragment kodu do obliczania") + 1], p4["code"])
 
-    i = find("Rys. 4.1")
-    add_picture_paragraph_before(paras[i], OUT / "rys4_1_cir.png", 15.0)
-    set_runs(
+    i = find(paras, "Rys. 4.1")
+    add_pic_before(paras[i], OUT / "rys4_1_cir.png", 15.0)
+    set_text(
         paras[i],
-        f"Rys. 4.1 Odpowiedź impulsowa kanału radiowego dla: sytuacji początkowej, h={m['p4']['h0']:.2f} m "
-        f"(po lewej) oraz najgorszego uzyskanego przypadku, h={m['p4']['h_worst']:.2f} m (po prawej)",
+        f"Rys. 4.1 Odpowiedź impulsowa kanału radiowego dla: sytuacji początkowej, h = {p4['h0']:.2f} m "
+        f"(po lewej) oraz najgorszego uzyskanego przypadku, h = {p4['h_worst']:.2f} m (po prawej)",
     )
-    i = find("Rys. 4.2")
-    add_picture_paragraph_before(paras[i], OUT / "rys4_2.png", 15.0)
-    i = find("Rys. 4.3")
-    add_picture_paragraph_before(paras[i], OUT / "rys4_3.png", 15.0)
-    i = find("Rys. 4.4")
-    add_picture_paragraph_before(paras[i], OUT / "rys4_4_konstelacja.png", 10.0)
-    # also spectrum for new T
-    add_picture_paragraph_before(paras[i], OUT / "rys4_4_widmo.png", 12.0)
+    add_pic_before(paras[find(paras, "Rys. 4.2")], OUT / "rys4_2.png", 15.0)
+    add_pic_before(paras[find(paras, "Rys. 4.3")], OUT / "rys4_3.png", 15.0)
+    i44 = find(paras, "Rys. 4.4")
+    add_pic_before(paras[i44], OUT / "rys4_4_widmo.png", 13.0)
+    add_pic_before(paras[i44], OUT / "rys4_4_konstelacja.png", 10.0)
+    set_text(
+        paras[i44],
+        f"Rys. 4.4 Konstelacja oraz widmo po zwiększeniu czasu trwania symbolu do {p4['T_new_ns']:.0f} ns (SNR = 20 dB)",
+    )
 
-    Tnew = m["p4"]["T_new_ns"]
-    Bnew = m["p4"]["B_new_MHz"]
-    Rb = m["p4"]["Rb_Mbit_s"]
-    set_runs(
-        paras[find("Nowa wartość czasu trwania symbolu")],
-        f"Nowa wartość czasu trwania symbolu: {Tnew:.1f} [ns]",
+    Tnew = p4["T_new_ns"]
+    Bnew = p4["B_new_MHz"]
+    Bm = p4["B_new_measured_MHz"]
+    Rb = p4["Rb_Mbit_s"]
+    set_text(paras[find(paras, "Nowa wartość czasu trwania symbolu")], f"Nowa wartość czasu trwania symbolu: {Tnew:.0f} [ns]")
+    set_text(
+        paras[find(paras, "Nowa szerokość pasma")],
+        f"Nowa szerokość pasma: {Bnew:.2f} [MHz] z wzoru B = (1+R)/T; odczyt z widma ≈ {Bm:.2f} MHz",
     )
-    set_runs(
-        paras[find("Nowa szerokość pasma")],
-        f"Nowa szerokość pasma: {Bnew:.3f} [MHz]  (z wzoru B=(1+R)/T oraz z wykresu widma)",
-    )
-    set_runs(
-        paras[find("Nowa prędkość transmisji")],
-        "Nowa prędkość transmisji:",
-    )
-    set_runs(
-        paras[find("obliczenia:", find("Nowa prędkość"))],
+    set_text(paras[find(paras, "Nowa prędkość transmisji")], "Nowa prędkość transmisji:")
+    set_text(
+        paras[find(paras, "obliczenia:", find(paras, "Nowa prędkość"))],
         "obliczenia:\n"
         "QPSK → 2 bity/symbol. Narzut kodowania/protokołu = 1/2, więc\n"
-        f"R_b = 2 · (1/T_sym) · (1/2) = 1/T_sym = 1/({Tnew:.1f}·10^{{-9}}) = {Rb:.3f} Mbit/s.",
+        f"R_b = 2·(1/T_sym)·(1/2) = 1/T_sym = 1/({Tnew:.0f}·10⁻⁹) = {Rb:.2f} Mbit/s.",
     )
-    set_runs(
-        paras[find("odpowiedź:", find("Nowa prędkość"))],
-        f"odpowiedź:  {Rb:.3f} [Mbit/s]",
-    )
-    set_runs(
-        paras[find("Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji")],
-        "Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji:\n"
-        f"• Zmiana wysokości z h={m['p4']['h0']:.2f} m na h={m['p4']['h_worst']:.2f} m prawie nie zmienia "
-        "opóźnień ani |amplitud| składowych (różnice w CIR są minimalne — widać to na rys. 4.1). "
-        "Zmienia się natomiast głównie faza składowej odbitej od podłogi (krótka droga, duża wrażliwość fazy na Δh przy f=2.5 GHz).\n"
-        "• Ta zmiana fazy przebudowuje wektorową sumę składowych w funkcji częstotliwości → inny rozkład "
-        "zaników selektywnych w paśmie sygnału. Przy najgorszym h widmo ma głębokie wcięcie, a konstelacja "
-        "po korekcji jednopunktowej jest silnie rozbita (symbole wychodzą poza obszary decyzyjne) — "
-        "pojedynczy współczynnik zespolony nie kompensuje kanału częstotliwościowo-selektywnego.\n"
-        "• Zwiększenie T_sym zwęża pasmo sygnału (B=(1+R)/T). Węższe pasmo „mieści się” w niemal stałym "
-        "fragmencie charakterystyki kanału → spada wrażliwość na wielodrogowość, rośnie jakość konstelacji, "
-        "ale maleje prędkość transmisji. Szersze pasmo / krótszy symbol = wyższa szybkość, ale większa podatność na ISI i zaniki selektywne.",
+    set_text(paras[find(paras, "odpowiedź:", find(paras, "Nowa prędkość"))], f"odpowiedź:  {Rb:.2f} [Mbit/s]")
+
+    tau0 = p4["cir_init_tau_ns"][4]
+    tauw = p4["cir_worst_tau_ns"][4]
+    a0 = p4["cir_init_amp"][4]
+    aw = p4["cir_worst_amp"][4]
+    set_text(
+        paras[find(paras, "Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji")],
+        "Komentarz — odpowiedzi na pytania z instrukcji:\n"
+        f"1) Zmiana h z {p4['h0']:.2f} m na {p4['h_worst']:.2f} m (Δh = {p4['dh_cm']:.0f} cm) prawie nie zmienia "
+        "opóźnień ani |amplitud| składowych poziomych: drogi LOS, odbicia od ścian bocznych i ściany przeciwległej "
+        "nie zależą od h, bo Tx i Rx są na tej samej wysokości. Zmienia się tylko droga przez podłogę: "
+        f"opóźnienie {tau0:.2f} → {tauw:.2f} ns, |c| {a0:.3f} → {aw:.3f}.\n"
+        f"2) λ = c/f = {p4['lambda_m']*100:.1f} cm. Zmiana drogi podłogowej o {p4['d_floor_delta_m']:.3f} m "
+        f"(≈ {abs(p4['d_floor_delta_m'])/p4['lambda_m']:.2f}·λ) obraca fazę tej składowej o ≈ {abs(p4['phase_floor_delta_rad']):.1f} rad "
+        f"(mod 2π). LOS i odbicie od podłogi dzieli tylko ≈4 ns, więc działają jak jeden prążek: "
+        f"|1 + c_podłoga| spada z ≈ {p4['g_los_floor_init']:.2f} ({p4['g_los_floor_init_dB']:+.1f} dB, sumowanie zgodne) "
+        f"do ≈ {p4['g_los_floor_worst']:.2f} ({p4['g_los_floor_worst_dB']:+.1f} dB, niemal przeciwne) — osłabienie o "
+        f"≈ {p4['g_los_floor_init_dB']-p4['g_los_floor_worst_dB']:.0f} dB. Echa ścian (206 ns ≈ 1.03·T oraz 334 ns ≈ 1.67·T) "
+        "się nie zmieniają, więc względna ISI rośnie ~2–2.5×. Błędy (symbole poza obszarami decyzyjnymi) pojawiają się, "
+        "gdy |LOS+podłoga| spada poniżej ≈0.65. Zmiana rozkładu zaników w widmie jest skutkiem ubocznym tego mechanizmu.\n"
+        f"3) Krótszy symbol / szersze pasmo → większa wrażliwość na wielodrogowość. Przy T = {Texact:.0f} ns: "
+        f"B ≈ {Bth:.2f} MHz, R_b = 5 Mbit/s, ale przy h = {p4['h_worst']:.2f} m ok. {100*p4['out_worst']:.0f}% symboli "
+        f"poza obszarami decyzyjnymi. Po zwiększeniu do T = {Tnew:.0f} ns (pierwszy moment praktycznie bezbłędnej "
+        f"transmisji przy SNR = 20 dB): B = 1.95/T ≈ {Bnew:.2f} MHz (odczyt widma ≈ {Bm:.2f} MHz), "
+        f"R_b ≈ {Rb:.2f} Mbit/s — węższe pasmo „mieści się” w niemal stałym fragmencie charakterystyki kanału.",
     )
 
     # ========== PUNKT 5 ==========
-    i = find("Rys. 5.1")
-    add_picture_paragraph_before(paras[i], OUT / "rys5_1_widmo.png", 14.0)
-    set_runs(
-        paras[find("Szerokość widma:")],
+    add_pic_before(paras[find(paras, "Rys. 5.1")], OUT / "rys5_1_widmo.png", 14.0)
+    set_text(
+        paras[find(paras, "Szerokość widma:")],
         f"Szerokość widma: {m['p5']['bw_MHz']:.2f} [MHz]",
     )
-    set_runs(
-        paras[find("Komentarz do kształtu widma")],
+    set_text(
+        paras[find(paras, "Komentarz do kształtu widma")],
         "Komentarz do kształtu widma:\n"
-        "Oczekiwany kształt to niemal prostokątne widmo o szerokości ≈8 MHz (DVB-T, tryb 8k). "
-        f"Odczytano ≈{m['p5']['bw_MHz']:.2f} MHz (aktywne 6817 podnośnych × Δf, "
-        f"Δf={m['p5']['df_Hz']:.2f} Hz). Brzegi są strome; brak silnych zniekształceń przy cir=[0;1]. "
-        "Niewielkie zafalowanie wierzchołka to efekt skończonej liczby symboli OFDM i estymacji widma.",
+        "Szerokość kanału DVB-T wynosi 8 MHz, ale zajęte pasmo to N·Δf = 6817·Δf. "
+        f"Przy Δf = {m['p5']['df_Hz']:.2f} Hz daje to B = {m['p5']['bw_theory_MHz']:.2f} MHz — odczyt "
+        f"{m['p5']['bw_MHz']:.2f} MHz zgadza się z oczekiwaniem.\n"
+        "Kształt: suma 6817 widm typu sinc (pojedyncze podnośne) rozstawionych co 1/T_u daje płaski wierzchołek, "
+        "strome zbocza na brzegach zajętego pasma i powoli opadające listki boczne (spadek do ok. −40 dB). "
+        "Przy cir = [0; 1] brak zniekształceń selektywnych.",
     )
-    i = find("Rys. 5.2")
-    add_picture_paragraph_before(paras[i], OUT / "rys5_2_konstelacje.png", 11.0)
-    set_runs(
-        paras[find("Komentarz do wykresu konstelacji")],
+    add_pic_before(paras[find(paras, "Rys. 5.2")], OUT / "rys5_2_konstelacje.png", 11.0)
+    set_text(
+        paras[find(paras, "Komentarz do wykresu konstelacji")],
         "Komentarz do wykresu konstelacji:\n"
-        "Wszystkie podnośne tworzą wspólną, czteropunktową konstelację QPSK. "
-        "Zgodnie z uwagą z instrukcji odbiornik OFDM nie koryguje amplitudy/fazy — przy kanale idealnym "
-        "punkty i tak leżą w oczekiwanych miejscach (losowa faza wspólna jest bliska zeru). "
-        "Brak selektywności → wszystkie podnośne zachowują się tak samo.",
+        "Wszystkie podnośne tworzą wspólną, czteropunktową konstelację QPSK. Odbiornik OFDM nie koryguje "
+        "amplitudy/fazy (uwaga z instrukcji), ale przy H(f) = 1 każda podnośna dociera bez zmian — punkty leżą "
+        "na nominalnych pozycjach mimo braku korekcji. Brak selektywności → wszystkie podnośne zachowują się tak samo.",
     )
 
     # ========== PUNKT 6 ==========
     sel = m["p6"]["subcarriers"]
-    freqs = m["p6"]["freqs_MHz"]
-    set_runs(
-        paras[find("Wybrane podnośne")],
-        "Wybrane podnośne (indeksy i częstotliwości względem częstotliwości środkowej):\n"
-        + ", ".join([f"k={k} → f={f*1e3:.3f} kHz" for k, f in zip(sel, freqs)]),
+    fk = m["p6"]["freqs_kHz"]
+    set_text(
+        paras[find(paras, "Wybrane podnośne")],
+        "Wybrane podnośne (indeksy i częstotliwości względem środka, wzór 3.1):\n"
+        + ", ".join([f"k = {k} → f = {f:.3f} kHz" for k, f in zip(sel, fk)])
+        + f"\n(środek: k = 3408 → f = 0; Δf = {m['p5']['df_Hz']:.2f} Hz)",
     )
-    # table 7 already has delays in us template
-    figs = [
-        ("Rys. 6.1", "rys6_1_widmo.png"),
-        ("Rys. 6.2", "rys6_2_zoom.png"),
-        ("Rys. 6.3", "rys6_3_konstelacje.png"),
-        ("Rys. 6.4", "rys6_4_widmo.png"),
-        ("Rys. 6.5", "rys6_5_zoom.png"),
-        ("Rys. 6.6", "rys6_6_konstelacje.png"),
-        ("Rys. 6.7", "rys6_7_widmo.png"),
-        ("Rys. 6.8", "rys6_8_zoom.png"),
-        ("Rys. 6.9", "rys6_9_konstelacje.png"),
-        ("Rys. 6.10", "rys6_10_widmo.png"),
-        ("Rys. 6.11", "rys6_11_zoom.png"),
-        ("Rys. 6.12", "rys6_12_konstelacje.png"),
-    ]
-    for cap, img in figs:
-        i = find(cap)
-        add_picture_paragraph_before(paras[i], OUT / img, 13.5 if "konstel" not in img else 11.0)
 
-    # last comment (punkt 6) — second occurrence of long comment phrase after OFDM
+    figs = [
+        ("Rys. 6.1", "rys6_1_widmo.png", 13.5),
+        ("Rys. 6.2", "rys6_2_zoom.png", 13.5),
+        ("Rys. 6.3", "rys6_3_konstelacje.png", 11.0),
+        ("Rys. 6.4", "rys6_4_widmo.png", 13.5),
+        ("Rys. 6.5", "rys6_5_zoom.png", 13.5),
+        ("Rys. 6.6", "rys6_6_konstelacje.png", 11.0),
+        ("Rys. 6.7", "rys6_7_widmo.png", 13.5),
+        ("Rys. 6.8", "rys6_8_zoom.png", 13.5),
+        ("Rys. 6.9", "rys6_9_konstelacje.png", 11.0),
+        ("Rys. 6.10", "rys6_10_widmo.png", 13.5),
+        ("Rys. 6.11", "rys6_11_zoom.png", 13.5),
+        ("Rys. 6.12", "rys6_12_konstelacje.png", 11.0),
+    ]
+    for cap, img, w in figs:
+        add_pic_before(paras[find(paras, cap)], OUT / img, w)
+
+    H80 = m["p6"]["delay_80us"]
+    fade_dB = m["p6"]["fade_depth_dB"]
     idxs = [
         i
         for i, p in enumerate(paras)
         if "Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji" in p.text
     ]
-    set_runs(
+    set_text(
         paras[idxs[-1]],
-        "Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji:\n"
-        "Dla cir=[0, Δτ; 1, 0.56·e^{j0.2}] odstęp zaników selektywnych ≈1/Δτ. "
-        "Przy Δτ=1 μs → Δf≈1 MHz: w paśmie 8 MHz widać kilka zaników; sąsiednie podnośne (Δf≈1.1 kHz) "
-        "mają prawie identyczne tłumienie/fazę → konstelacje czterech wybranych k prawie się pokrywają "
-        "(wspólna rotacja/amplituda).\n"
-        "Przy Δτ=10 μs → Δf≈100 kHz: zaniki gęstsze; różnice między sąsiednimi podnośnymi nadal małe, "
-        "ale już zauważalne na powiększeniu.\n"
-        "Przy Δτ=50 μs → Δf≈20 kHz: silniejsza selektywność; konstelacje poszczególnych k zaczynają się "
-        "rozjeżdżać fazowo/amplitudowo.\n"
-        "Przy Δτ=80 μs: GI DVB-T (1/16) wynosi Tg=Tu/16≈56 μs, więc 80 μs > GI — pojawia się ISI między "
-        "symbolami OFDM. Konstelacje są silnie rozmyte wzdłuż łuków; kolory (różne k) układają się "
-        "sekwencyjnie na łuku, bo faza kanału H(f)≈1+0.56e^{j(0.2−2πfΔτ)} narasta liniowo z f. "
-        f"Dla Δτ=80 μs można przyporządkować: niebieski k={sel[0]} (f={freqs[0]*1e3:.2f} kHz), "
-        f"pomarańczowy k={sel[1]}, zielony k={sel[2]}, czerwony k={sel[3]} — kolejność na łuku "
-        "odpowiada rosnącej częstotliwości podnośnej.",
+        "Komentarz — OFDM, zaniki i przypadek 80 µs:\n"
+        "Główny wniosek o OFDM: dla Δτ = 1, 10 i 50 µs (wszystkie < GI = T_u/16 ≈ 56 µs) każda podnośna daje "
+        "czystą, 4-punktową konstelację QPSK, tylko przeskalowaną i obróconą przez H(f_k) = 1 + 0.56·exp(j(0.2 − 2πf_kτ)). "
+        "Kanał selektywny staje się zbiorem kanałów płaskich — do pełnej korekcji wystarczy jeden współczynnik na "
+        "podnośną. Kontrast z pkt 3: tam już Δτ = 1.1·T_sym niszczyło konstelację pojedynczej nośnej.\n"
+        f"Głębokość zaników jest skończona: 20·log₁₀((1−0.56)/(1+0.56)) ≈ {fade_dB:.1f} dB (zgadza się z wykresami) — "
+        "w przeciwieństwie do całkowitych zaników przy równych mocach w pkt 3.\n"
+        "Wybrane podnośne leżą blisko maksimum |H| ≈ 1.56, stąd powiększony promień konstelacji (~1.5 zamiast 1).\n"
+        "Faza H(f) NIE narasta liniowo z f. Dla rosnącego k konstelacje obracają się zgodnie z ruchem wskazówek zegara "
+        "(faza maleje). Przyporządkowanie z obliczeń H(f_k) dla Δτ = 80 µs:\n"
+        + "\n".join(
+            [
+                f"  k = {k}: |H| ≈ {a:.2f}, arg H ≈ {ph:+.2f} rad"
+                for k, a, ph in zip(sel, H80["H_abs"], H80["H_ang_rad"])
+            ]
+        )
+        + "\nNajbardziej obrócona i najbliżej środka jest k = 3406 (niebieski); potem 3407, 3408, 3409.\n"
+        "Przypadek 80 µs (szerzej): echo wychodzi poza GI o 80 − 56 = 24 µs ≈ 2.7% okna FFT. Powoduje to ISI od "
+        "poprzedniego symbolu OFDM i utratę ortogonalności (ICI) — punkty rozmywają się w chmury/łuki. Średnie "
+        "położenia nadal wyznacza H(f_k). Na wykresie symbole jeszcze nie wychodzą systematycznie poza obszary "
+        "decyzyjne, ale margines wyraźnie maleje względem 1–50 µs.\n"
+        "Przy Δτ = 1 µs powiększenie ±2 MHz pokazuje kilka sąsiednich zaników (odstęp ≈ 1 MHz).",
     )
 
+    # disclaimer footnote at end
+    last = paras[-1]
+    note = last.insert_paragraph_before("")
+    set_text(
+        note,
+        "Uwaga metodyczna: wyniki wygenerowano w zgodnym bazowym symulatorze Python (toolbox/trra_sim.py: RRC, "
+        "kanał LTI, OFDM DVB-T 8k), bo w tym środowisku nie było oryginalnego toolboxa MATLAB trra_*. "
+        "Skrypty lab_single.m / lab_ofdm.m są przygotowane do ponownego uruchomienia na stanowisku z MATLAB-em "
+        "— wtedy należy podmienić wykresy i odczyt T_sym z trra_get_sym_dur.",
+    )
+
+    clear_dots(doc)
     doc.save(str(DST))
-    print("Wrote", DST, "size", DST.stat().st_size)
+    print("Wrote", DST, DST.stat().st_size)
 
 
 if __name__ == "__main__":
