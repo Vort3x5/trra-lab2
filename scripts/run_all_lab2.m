@@ -211,28 +211,40 @@ subplot(1,2,2); plot(y2w,'ro','MarkerSize',3); trra_constellation_axes(sprintf('
 save_fig(fullfile(OUT, 'rys4_3.png'));
 fprintf('h=%.2f SER=%.1f%% (h0 SER=%.1f%%)\n', h_worst, 100*ser_worst, 100*ser_h0);
 
-% Pierwsze T z SER==0 (przy braku data_syms — ocenic z wykresu, fallback 315 ns)
-clean_T = [];
+% T, od ktorego SER==0 az do konca skanu (nie pierwsze zero — odbiornik
+% toolbox_m bywa niemonotoniczny przez wybor fazy sps sposrod 8).
 ser_vs_T = [];
 y_clean = [];
 has_syms = isfield(s_tx, 'data_syms');
-for Tns = 200:5:400
+T_list = 200:5:400;
+ser_list = NaN(size(T_list));
+y_at = cell(size(T_list));
+for ii = 1:numel(T_list)
+  Tns = T_list(ii);
   s2 = trra_set_sym_dur(s_tx, Tns*1e-9);
   [~, y2c] = trra_rx_single(trra_add_noise(trra_wchannel(s2, cir_w), 20));
   ser = safe_ser(y2c, s2);
   ser_vs_T(end+1,:) = [Tns, ser]; %#ok<AGROW>
+  ser_list(ii) = ser;
+  y_at{ii} = y2c;
   fprintf('  T=%d ns SER=%.2f%%\n', Tns, 100*ser);
-  if has_syms && isempty(clean_T) && ~isnan(ser) && ser == 0
-    clean_T = Tns * 1e-9;
-    y_clean = y2c;
+end
+clean_T = [];
+if has_syms
+  for ii = 1:numel(ser_list)
+    if all(ser_list(ii:end) == 0)
+      clean_T = T_list(ii) * 1e-9;
+      y_clean = y_at{ii};
+      break;
+    end
   end
 end
 if isempty(clean_T)
-  clean_T = 315e-9;
+  clean_T = 360e-9;
   s2c = trra_set_sym_dur(s_tx, clean_T);
   [~, y_clean] = trra_rx_single(trra_add_noise(trra_wchannel(s2c, cir_w), 20));
 end
-fprintf('clean T = %.0f ns\n', clean_T*1e9);
+fprintf('clean T (stable SER=0 to end) = %.0f ns\n', clean_T*1e9);
 
 B_new = (1+R)/clean_T/1e6;
 Rb = (1/clean_T)/1e6;

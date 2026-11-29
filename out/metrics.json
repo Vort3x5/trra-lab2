@@ -197,10 +197,10 @@
       -2.418213598534786,
       3.0435859016635005
     ],
-    "T_new_ns": 315,
-    "B_new_MHz": 6.190476190476191,
-    "B_new_measured_MHz": 6.256200396825396,
-    "Rb_Mbit_s": 3.1746031746031744,
+    "T_new_ns": 360.0,
+    "B_new_MHz": 5.416666666666667,
+    "B_new_measured_MHz": 5.4769,
+    "Rb_Mbit_s": 2.777777777777778,
     "code": "fc=2.5e9; h=5.65;\nd_los=50;\nd_far=150;\nd_side=sqrt(50^2+100^2);\nd_floor=sqrt(50^2+(2*h)^2);\npath_lengths=[d_los, d_far, d_side, d_side, d_floor];\ncoefs=[1, 0.5, 0.5, 0.5, 0.5];\ncir=trra_cir_multipath(fc, path_lengths, coefs);",
     "ser_vs_T": [
       [
@@ -209,7 +209,7 @@
       ],
       [
         205,
-        0.30826446280991737
+        0.3082644628099174
       ],
       [
         210,

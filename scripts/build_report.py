@@ -123,10 +123,9 @@ def main():
     set_text(
         paras[find(paras, "Skomentować wykresy konstelacji")],
         "Skomentować wykresy konstelacji uzyskane w odbiorniku:\n"
-        "Przy cir = [0; 1] i SNR = 200 dB konstelacja QPSK przed i po korekcji jest niemal identyczna: "
-        "cztery zwarte skupiska w punktach exp(j(π/4 + k·π/2)). Korekcja nie zmienia wyniku, bo kanał nie "
-        "rotuje ani nie tłumi sygnału. Niewielkie rozmycie to efekt skończonej długości filtrów RRC "
-        "(nadajnik + odbiornik → łącznie raised-cosine) i dyskretnego próbkowania.",
+        "Przy cir = [0; 1] i SNR = 200 dB konstelacja QPSK przed i po korekcji jest praktycznie idealna: "
+        "cztery punkty w exp(j(π/4 + k·π/2)), bez widocznego rozmycia. Korekcja nic nie zmienia — kanał nie "
+        "rotuje ani nie tłumi sygnału, a filtracja RRC + dyskretne próbkowanie nie wprowadzają tu zauważalnych błędów.",
     )
 
     # ===== Pkt 2 =====
@@ -187,11 +186,11 @@ def main():
         "Przy równej mocy obu składowych zaniki są zawsze całkowite (H→0), niezależnie od Δτ — rośnie tylko ich "
         "gęstość (liczba zaników w paśmie). Δf ≈ 1/Δτ; położenie: f = (1.1 − π − 2πm)/(2π·Δτ).\n"
         f"• 0.05·T ({m['p3_1']['delay_ns']:.0f} ns): Δf ≈ {m['p3_1']['df_MHz']:.0f} MHz — 0 zaników w paśmie; "
-        f"SER = {fmt_pct(m['p3_1']['ser'])}, ale każdy punkt już rozpada się na 4 pod-skupiska (początek ISI).\n"
-        f"• 0.1·T ({m['p3_2']['delay_ns']:.0f} ns): Δf ≈ {m['p3_2']['df_MHz']:.0f} MHz — 0 zaników; ISI wyraźniejsze; "
-        f"SER = {fmt_pct(m['p3_2']['ser'])}.\n"
+        f"SER = {fmt_pct(m['p3_1']['ser'])}; konstelacja nadal cztery zwarte punkty (ISI jeszcze niewidoczne).\n"
+        f"• 0.1·T ({m['p3_2']['delay_ns']:.0f} ns): Δf ≈ {m['p3_2']['df_MHz']:.0f} MHz — 0 zaników; "
+        f"punkty lekko pogrubione/rozmyte, nadal bez osobnych pod-skupisk; SER = {fmt_pct(m['p3_2']['ser'])}.\n"
         f"• 0.5·T ({m['p3_3']['delay_ns']:.0f} ns): Δf ≈ {m['p3_3']['df_MHz']:.0f} MHz; zanik ≈ {f3[0]:.2f} MHz (1 w paśmie); "
-        f"silne pod-skupiska, SER = {fmt_pct(m['p3_3']['ser'])} (symbole jeszcze w ćwiartkach).\n"
+        f"silne pod-skupiska (po ≈9 punktów), SER = {fmt_pct(m['p3_3']['ser'])} (symbole jeszcze w ćwiartkach).\n"
         f"• 1.1·T ({m['p3_4']['delay_ns']:.0f} ns): Δf ≈ {m['p3_4']['df_MHz']:.1f} MHz; zaniki ≈ {f4[1]:.2f} i {f4[0]:.2f} MHz "
         f"(2 w paśmie); SER ≈ {fmt_pct(m['p3_4']['ser'])} — symbole wychodzą poza obszary decyzyjne.\n"
         "Wniosek: większe Δτ → gęstsze zaniki (więcej w paśmie) + silniejsze ISI → gorsza konstelacja przy "
@@ -260,9 +259,12 @@ def main():
         f"{fmt_pct(p4['ser_worst'])} przy T = 200 ns (przy h={p4['h0']:.2f} m: {fmt_pct(p4.get('ser_h0'))}). "
         "Zmiana rozkładu zaników w widmie jest skutkiem ubocznym.\n"
         f"3) Przy T = {Texact:.0f} ns: B ≈ {Bth:.2f} MHz, R_b = 5 Mbit/s, ale SER ≈ {fmt_pct(p4['ser_worst'])}. "
-        f"Bezbłędna transmisja (SER = 0) od T ≈ {Tnew:.0f} ns: "
-        f"B = 1.95/T ≈ {Bnew:.2f} MHz, R_b ≈ {Rb:.2f} Mbit/s. Węższe pasmo → mniejsza wrażliwość na wielodrogowość, "
-        "niższa prędkość.",
+        f"Stabilnie bezbłędna transmisja (SER = 0 od T ≈ {Tnew:.0f} ns aż do końca skanu): "
+        f"B = 1.95/T ≈ {Bnew:.2f} MHz, R_b ≈ {Rb:.2f} Mbit/s. "
+        "Uwaga: pierwsze zero SER wypada wcześniej (~315 ns), ale w 325–355 ns błędy wracają (do ≈3%) — "
+        "to artefakt wyboru chwili próbkowania w odbiorniku (spośród 8 faz, max. energii), nie fizyka kanału; "
+        f"dlatego za T_clean przyjęto pierwsze T, od którego SER zostaje zerowy do końca skanu ({Tnew:.0f} ns). "
+        "Węższe pasmo → mniejsza wrażliwość na wielodrogowość, niższa prędkość.",
     )
 
     # ===== Pkt 5 =====
