@@ -1,7 +1,8 @@
 function trra_plot_cir(cir)
   stem(real(cir(1,:))*1e9, abs(cir(2,:)), 'filled');
-  xlabel('Opóźnienie [ns]');
+  xlabel('Delay [ns]');
   ylabel('|c|');
-  title('Odpowiedź impulsowa');
+  title('Channel impulse response');
   grid on;
+  xticks(0:100:400);
 end

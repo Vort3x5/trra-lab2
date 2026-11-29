@@ -1,5 +1,5 @@
-function trra_rng(seed)
-%TRRA_RNG  Kompatybilny seed dla Octave i MATLAB.
+function rng_seed(seed)
+%RNG_SEED  Kompatybilny seed dla Octave i MATLAB (helper sprawozdania).
   if exist('rng', 'builtin') || exist('rng', 'file')
     try
       rng(seed, 'twister');

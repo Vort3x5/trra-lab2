@@ -44,9 +44,10 @@ trra_plot_spectrum(spc, 'Channel output (noiseless)');
 figure(4)
 spc = trra_spectrum(s_noise);
 trra_plot_spectrum(spc, 'Channel output (noisy)');
-% Markery: częstotliwości wybranych podnośnych [MHz] względem środka (wzór 3.1)
-df = s_tx.df;
-N = s_tx.n_carriers;
+% Markery: czestotliwosci wybranych podnosnych [MHz] wzgledem srodka (wzor 3.1)
+% Stale DVB-T 8k z instrukcji (nie z pol struktury — oryginal moze ich nie wystawiac)
+N = 6817;
+df = 1/(8192*(7/64)*1e-6);
 f_MHz = ((subcarriers_selection - (N-1)/2) * df) / 1e6;
 trra_marker(f_MHz);
 

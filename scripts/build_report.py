@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import cmath
 import json
+import math
 import shutil
 from pathlib import Path
 
@@ -46,7 +47,9 @@ def clear_dots(doc: Document):
 def add_pic_before(paragraph: Paragraph, image: Path, width_cm: float = 14.5):
     new_p = paragraph.insert_paragraph_before("")
     new_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    new_p.paragraph_format.keep_with_next = True
     new_p.add_run().add_picture(str(image), width=Cm(width_cm))
+    paragraph.paragraph_format.keep_with_next = False
     return new_p
 
 
@@ -65,13 +68,24 @@ def as_list(x):
     return [x]
 
 
+def fmt_pct(x) -> str:
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "n/d (brak data_syms — ocenić z wykresu)"
+    return f"{100 * x:.1f}%"
+
+
 def main():
     m = json.loads((OUT / "metrics.json").read_text())
     shutil.copy2(SRC, DST)
     doc = Document(str(DST))
     paras = list(doc.paragraphs)
 
-    set_text(paras[0], "Grupa nr ........  data: 29.11.2026")
+    # Nagłówek — szukaj „Grupa”, nie polegaj tylko na indeksie 0
+    try:
+        gi = find(paras, "Grupa")
+    except KeyError:
+        gi = 0
+    set_text(paras[gi], "Grupa nr ........  data: 29.11.2026")
     set_text(paras[1], "Wykonawcy:")
     set_text(paras[2], "Szymon Boniuk")
     set_text(paras[3], "")
@@ -84,7 +98,8 @@ def main():
     Bth = m["p1"]["B_theory_MHz"]
     fth = m["p1"]["f_theory_edge_MHz"]
 
-    add_pic_before(paras[find(paras, "Rys. 1 Widmo")], OUT / "rys1_widmo.png", 15.0)
+    p_rys1 = add_pic_before(paras[find(paras, "Rys. 1 Widmo")], OUT / "rys1_widmo.png", 15.0)
+    p_rys1.paragraph_format.keep_with_next = True
     add_pic_before(paras[find(paras, "Skomentować wykresy konstelacji")], OUT / "rys1_konstelacje.png", 14.0)
 
     set_text(paras[find(paras, "Szerokość listka głównego")], f"Szerokość listka głównego widma: {B:.3f} [MHz]")
@@ -92,10 +107,10 @@ def main():
     set_text(
         paras[find(paras, "Obliczenia:")],
         "Obliczenia:\n"
-        "Widmo RRC nie ma ostrych minimów — schodzi do szumu w pobliżu teoretycznej krawędzi\n"
-        f"±(1+R)/(2T) = ±{fth:.3f} MHz. Odczyt w miejscu spadku do ≈ −50 dB:\n"
-        f"f₋ ≈ {fl:.3f} MHz, f₊ ≈ {fr:.3f} MHz, B = {B:.3f} MHz.\n"
-        f"T_sym = (1+R)/B = 1.95/({B:.6f}·10⁶) s ≈ {Tcalc:.1f} ns.\n"
+        "Widmo RRC nie ma ostrych minimów — schodzi do szumu w pobliżu teoretycznej krawędzi "
+        f"±(1+R)/(2T) = ±{fth:.3f} MHz. Odczyt w miejscu spadku do ≈ −50 dB: "
+        f"f₋ ≈ {fl:.3f} MHz, f₊ ≈ {fr:.3f} MHz, B = {B:.3f} MHz. "
+        f"T_sym = (1+R)/B = 1.95/({B:.6f}·10⁶) s ≈ {Tcalc:.1f} ns. "
         f"Wartość teoretyczna dla T = {Texact:.0f} ns: B_th = {Bth:.2f} MHz "
         "(czerwone linie na wykresie = krawędzie teoretyczne).",
     )
@@ -157,7 +172,8 @@ def main():
         if k < len(cir_idxs):
             set_text(paras[cir_idxs[k]], m[key]["cir_matlab"], mono=True)
         i = find(paras, f"Rys. 3.{k+1}")
-        add_pic_before(paras[i], OUT / f"rys3_{k+1}.png", 15.0)
+        pic = add_pic_before(paras[i], OUT / f"rys3_{k+1}.png", 15.0)
+        pic.paragraph_format.keep_with_next = True
         set_text(
             paras[i],
             f"Rys. 3.{k+1} Widmo (po lewej) oraz konstelacja po korekcji (po prawej) "
@@ -171,23 +187,27 @@ def main():
         "Przy równej mocy obu składowych zaniki są zawsze całkowite (H→0), niezależnie od Δτ — rośnie tylko ich "
         "gęstość (liczba zaników w paśmie). Δf ≈ 1/Δτ; położenie: f = (1.1 − π − 2πm)/(2π·Δτ).\n"
         f"• 0.05·T ({m['p3_1']['delay_ns']:.0f} ns): Δf ≈ {m['p3_1']['df_MHz']:.0f} MHz — 0 zaników w paśmie; "
-        "SER = 0, ale każdy punkt już rozpada się na 4 pod-skupiska (początek ISI).\n"
-        f"• 0.1·T ({m['p3_2']['delay_ns']:.0f} ns): Δf ≈ {m['p3_2']['df_MHz']:.0f} MHz — 0 zaników; ISI wyraźniejsze; SER = 0.\n"
+        f"SER = {fmt_pct(m['p3_1']['ser'])}, ale każdy punkt już rozpada się na 4 pod-skupiska (początek ISI).\n"
+        f"• 0.1·T ({m['p3_2']['delay_ns']:.0f} ns): Δf ≈ {m['p3_2']['df_MHz']:.0f} MHz — 0 zaników; ISI wyraźniejsze; "
+        f"SER = {fmt_pct(m['p3_2']['ser'])}.\n"
         f"• 0.5·T ({m['p3_3']['delay_ns']:.0f} ns): Δf ≈ {m['p3_3']['df_MHz']:.0f} MHz; zanik ≈ {f3[0]:.2f} MHz (1 w paśmie); "
-        "silne pod-skupiska, SER = 0 (symbole jeszcze w ćwiartkach).\n"
+        f"silne pod-skupiska, SER = {fmt_pct(m['p3_3']['ser'])} (symbole jeszcze w ćwiartkach).\n"
         f"• 1.1·T ({m['p3_4']['delay_ns']:.0f} ns): Δf ≈ {m['p3_4']['df_MHz']:.1f} MHz; zaniki ≈ {f4[1]:.2f} i {f4[0]:.2f} MHz "
-        f"(2 w paśmie); SER ≈ {100*m['p3_4']['ser']:.0f}% — symbole wychodzą poza obszary decyzyjne.\n"
+        f"(2 w paśmie); SER ≈ {fmt_pct(m['p3_4']['ser'])} — symbole wychodzą poza obszary decyzyjne.\n"
         "Wniosek: większe Δτ → gęstsze zaniki (więcej w paśmie) + silniejsze ISI → gorsza konstelacja przy "
         "korekcji jednym współczynnikiem. Głębokość zaników przy równych mocach pozostaje całkowita.",
     )
 
     # ===== Pkt 4 =====
     p4 = m["p4"]
+    g0 = p4["g_los_floor_init"]
+    gw = p4["g_los_floor_worst"]
     set_text(paras[find(paras, "Fragment kodu do obliczania")], "Fragment kodu do obliczania odpowiedzi impulsowej:")
     set_text(paras[find(paras, "Fragment kodu do obliczania") + 1], p4["code"], mono=True)
 
     i = find(paras, "Rys. 4.1")
-    add_pic_before(paras[i], OUT / "rys4_1_cir.png", 15.0)
+    pic = add_pic_before(paras[i], OUT / "rys4_1_cir.png", 15.0)
+    pic.paragraph_format.keep_with_next = True
     set_text(
         paras[i],
         f"Rys. 4.1 CIR: h = {p4['h0']:.2f} m (lewy) oraz najgorszy przypadek h = {p4['h_worst']:.2f} m (prawy). "
@@ -224,21 +244,22 @@ def main():
     set_text(
         paras[find(paras, "Komentarz ze szczególnym uwzględnieniem zagadnień wskazanych w instrukcji")],
         "Komentarz — pytania z instrukcji:\n"
-        f"1) Zmiana h z {p4['h0']:.2f} m na {p4['h_worst']:.2f} m (Δh = +{p4['dh_cm']:.0f} cm) nie zmienia wcale "
-        "opóźnień ani |amplitud| składowych poziomych: drogi LOS i od ścian nie zależą od h (Tx i Rx na tej samej "
-        "wysokości). Zmienia się wyłącznie droga przez podłogę: "
+        f"1) Zmiana h z {p4['h0']:.2f} m na {p4['h_worst']:.2f} m (Δh = +{p4['dh_cm']:.0f} cm; skan 5.40–5.70 m co 1 cm) "
+        "nie zmienia wcale opóźnień ani |amplitud| składowych poziomych: drogi LOS i od ścian nie zależą od h "
+        "(Tx i Rx na tej samej wysokości). Zmienia się wyłącznie droga przez podłogę: "
         f"τ {as_list(p4['cir_init_tau_ns'])[4]:.2f} → {as_list(p4['cir_worst_tau_ns'])[4]:.2f} ns, "
         f"|c| {as_list(p4['cir_init_amp'])[4]:.3f} → {as_list(p4['cir_worst_amp'])[4]:.3f}. "
         "Na CIR widać 4 prążki przy 5 składowych, bo dwa odbicia boczne mają to samo τ ≈ 206 ns.\n"
         f"2) λ = c/f = {lam*100:.1f} cm. Droga podłogowa wydłuża się o Δd = {dd:.3f} m ≈ λ/2 "
         f"({dd/lam:.2f}·λ), więc faza obraca się o ≈ {dphi:.2f} rad ≈ π. LOS i podłoga (dzielą tylko ≈4 ns) "
-        "działają jak jeden prążek: |1+c_podłoga| spada z ≈ {p4['g_los_floor_init']:.2f} "
-        f"({p4['g_los_floor_init_dB']:+.1f} dB, zgodne) do ≈ {p4['g_los_floor_worst']:.2f} "
+        f"działają jak jeden prążek: |1+c_podłoga| spada z ≈ {g0:.2f} "
+        f"({p4['g_los_floor_init_dB']:+.1f} dB, zgodne) do ≈ {gw:.2f} "
         f"({p4['g_los_floor_worst_dB']:+.1f} dB, przeciwne) — osłabienie o "
         f"≈ {p4['g_los_floor_init_dB']-p4['g_los_floor_worst_dB']:.0f} dB. Echa ścian (206 ns ≈ 1.03·T, "
         "334 ns ≈ 1.67·T) się nie zmieniają → względna ISI rośnie ~2.5×. SER ≈ "
-        f"{100*p4['ser_worst']:.0f}% przy T = 200 ns. Zmiana rozkładu zaników w widmie jest skutkiem ubocznym.\n"
-        f"3) Przy T = {Texact:.0f} ns: B ≈ {Bth:.2f} MHz, R_b = 5 Mbit/s, ale SER ≈ {100*p4['ser_worst']:.0f}%. "
+        f"{fmt_pct(p4['ser_worst'])} przy T = 200 ns (przy h={p4['h0']:.2f} m: {fmt_pct(p4.get('ser_h0'))}). "
+        "Zmiana rozkładu zaników w widmie jest skutkiem ubocznym.\n"
+        f"3) Przy T = {Texact:.0f} ns: B ≈ {Bth:.2f} MHz, R_b = 5 Mbit/s, ale SER ≈ {fmt_pct(p4['ser_worst'])}. "
         f"Bezbłędna transmisja (SER = 0) od T ≈ {Tnew:.0f} ns: "
         f"B = 1.95/T ≈ {Bnew:.2f} MHz, R_b ≈ {Rb:.2f} Mbit/s. Węższe pasmo → mniejsza wrażliwość na wielodrogowość, "
         "niższa prędkość.",
@@ -265,8 +286,8 @@ def main():
     )
 
     # ===== Pkt 6 =====
-    sel = m["p6"]["subcarriers"]
-    fk = m["p6"]["freqs_kHz"]
+    sel = as_list(m["p6"]["subcarriers"])
+    fk = as_list(m["p6"]["freqs_kHz"])
     set_text(
         paras[find(paras, "Wybrane podnośne")],
         "Wybrane podnośne (wzór 3.1):\n"
@@ -277,27 +298,40 @@ def main():
     for cap, img, w in [
         ("Rys. 6.1", "rys6_1_widmo.png", 13.5),
         ("Rys. 6.2", "rys6_2_zoom.png", 13.5),
-        ("Rys. 6.3", "rys6_3_konstelacje.png", 11.0),
+        ("Rys. 6.3", "rys6_3_konstelacje.png", 12.5),
         ("Rys. 6.4", "rys6_4_widmo.png", 13.5),
         ("Rys. 6.5", "rys6_5_zoom.png", 13.5),
-        ("Rys. 6.6", "rys6_6_konstelacje.png", 11.0),
+        ("Rys. 6.6", "rys6_6_konstelacje.png", 12.5),
         ("Rys. 6.7", "rys6_7_widmo.png", 13.5),
         ("Rys. 6.8", "rys6_8_zoom.png", 13.5),
-        ("Rys. 6.9", "rys6_9_konstelacje.png", 11.0),
+        ("Rys. 6.9", "rys6_9_konstelacje.png", 12.5),
         ("Rys. 6.10", "rys6_10_widmo.png", 13.5),
         ("Rys. 6.11", "rys6_11_zoom.png", 13.5),
-        ("Rys. 6.12", "rys6_12_konstelacje.png", 11.0),
+        ("Rys. 6.12", "rys6_12_konstelacje.png", 12.5),
     ]:
-        add_pic_before(paras[find(paras, cap)], OUT / img, w)
+        pic = add_pic_before(paras[find(paras, cap)], OUT / img, w)
+        pic.paragraph_format.keep_with_next = True
 
-    # keep OFDM CIR table on one page-ish: don't expand
     H80 = m["p6"]["delay_80us"]
     fade_dB = m["p6"]["fade_depth_dB"]
-    df_pod = m["p5"]["df_Hz"]  # Hz
-    phase_steps = []
-    for dus in [1, 10, 50, 80]:
-        dphi = 2 * 3.141592653589793 * df_pod * (dus * 1e-6)
-        phase_steps.append((dus, 1e3 / dus if dus else 0, dphi))  # Δf fade in kHz = 1/τ
+    ser80_all = H80.get("ser_all")
+    ser80_sel = as_list(H80.get("ser_sel", []))
+    H_abs = as_list(H80["H_abs"])
+    H_ang = as_list(H80["H_ang_rad"])
+
+    fade_note = (
+        f" SER łącznie po wszystkich podnośnych (trra_rx_ofdm(..., [])) ≈ {fmt_pct(ser80_all)}. "
+        "Błędy pojawiają się na podnośnych leżących w zanikach widma (małe |H(f)|); "
+        "wybrane k=3406…3409 mają nadal SER≈0, bo nawet najsłabsza z nich (|H|≈"
+        f"{min(H_abs):.2f}) jest daleko od dna zaniku ≈{(1-0.56)/(1+0.56):.2f}."
+    )
+    if ser80_sel and len(ser80_sel) == 4 and any(s and s > 0 for s in ser80_sel):
+        pairs = sorted(zip(sel, H_abs, ser80_sel), key=lambda t: (-(t[2] or 0), t[1]))
+        fade_note += (
+            " Wśród wybranych największy SER mają podnośne bliżej zaniku: "
+            + ", ".join([f"k={k} (|H|≈{a:.2f}, SER≈{100*s:.2f}%)" for k, a, s in pairs[:2]])
+            + "."
+        )
 
     idxs = [
         i for i, p in enumerate(paras)
@@ -314,34 +348,44 @@ def main():
         "• 1 µs:  Δf_zaników≈1 MHz,   δφ≈0.007 rad — podnośne niemal identyczne, |H|≈1.55 (blisko maksimum).\n"
         "• 10 µs: Δf_zaników≈100 kHz, δφ≈0.070 rad — lekkie różnice fazy; nadal blisko |H|max.\n"
         "• 50 µs: Δf_zaników≈20 kHz,  δφ≈0.35 rad — cztery podnośne zajmują ~17% okresu zaników; "
-        f"|H| od {m['p6']['delay_50us']['H_abs'][0]:.2f} do {m['p6']['delay_50us']['H_abs'][-1]:.2f}.\n"
+        f"|H| od {as_list(m['p6']['delay_50us']['H_abs'])[0]:.2f} do {as_list(m['p6']['delay_50us']['H_abs'])[-1]:.2f}.\n"
         "• 80 µs: Δf_zaników≈12.5 kHz, δφ≈0.56 rad — ~27% okresu; "
-        f"|H| od {H80['H_abs'][0]:.2f} do {H80['H_abs'][2]:.2f}.\n"
+        f"|H| od {H_abs[0]:.2f} do {H_abs[2]:.2f}.\n"
         f"Głębokość zaników skończona: 20·log₁₀((1−0.56)/(1+0.56))≈{fade_dB:.1f} dB (nie całkowite jak w pkt 3).\n"
         "Uwaga: „podnośne blisko |H|≈1.56” dotyczy głównie 1 i 10 µs; przy 50/80 µs |H| wyraźnie się waha.\n"
         "Faza H(f) nie jest liniowa — przy rosnącym k konstelacje obracają się zgodnie z ruchem wskazówek zegara. "
         "Dla 80 µs z obliczeń H(f_k):\n"
         + "\n".join(
-            [f"  k={k}: |H|≈{a:.2f}, arg≈{ph:+.2f} rad" for k, a, ph in zip(sel, H80["H_abs"], H80["H_ang_rad"])]
+            [f"  k={k}: |H|≈{a:.2f}, arg≈{ph:+.2f} rad" for k, a, ph in zip(sel, H_abs, H_ang)]
         )
         + "\nNajbardziej obrócona i najbliżej środka: k=3406.\n"
         "Przypadek 80 µs: echo poza GI o 24 µs ≈ 2.7% okna FFT → ISI + ICI, punkty w chmurach/łukach; "
-        "średnie położenia nadal ≈ H(f_k). Symbole jeszcze systematycznie nie wychodzą poza ćwiartki, ale margines maleje.\n"
-        "Przy 1 µs powiększenie ±2 MHz pokazuje kilka sąsiednich zaników.",
+        "średnie położenia nadal ≈ H(f_k)."
+        + fade_note
+        + "\nPrzy 1 µs powiększenie ±2 MHz pokazuje kilka sąsiednich zaników.",
     )
 
     note = paras[-1].insert_paragraph_before("")
     set_text(
         note,
-        "Uwaga metodyczna: symulacje przygotowano w GNU Octave z własną implementacją funkcji o API zgodnym "
-        "z instrukcją (toolbox_m/trra_*; T_sym = 200 ns z trra_get_sym_dur). Wszystkie wykresy i liczby w tym "
-        "sprawozdaniu pochodzą z scripts/run_all_lab2.m. Na stanowisku z oryginalnym toolboxem MATLAB: "
-        "podmienić addpath na ścieżkę toolboxa z zajęć, odpalić te same skrypty i — po weryfikacji — "
-        "podmienić wykresy/liczby na wyniki z zajęć.",
+        "Uwaga metodyczna: symulacje przygotowano w GNU Octave z implementacją 14 funkcji trra_* o API zgodnym "
+        "z instrukcją (toolbox_m; T_sym = 200 ns z trra_get_sym_dur). Helpery sprawozdania (band_edges, hall_cir, "
+        "qpsk_ser, save_fig, …) leżą w scripts/ i nie wymagają podmiany przy weryfikacji na oryginalnym toolboxie. "
+        "Wykresy i liczby: scripts/run_all_lab2.m. Na labie: podmienić TOOLBOX na ścieżkę toolboxa z zajęć, "
+        "odpalić te same skrypty i — po weryfikacji — podmienić wykresy/liczby na wyniki z zajęć.",
     )
 
     clear_dots(doc)
-    # Prefer keep-together on OFDM table: mark as can't easily in python-docx; leave as is
+    # Upewnij się, że nagłówek grupy nie został wyczyszczony
+    try:
+        gi = next(i for i, p in enumerate(doc.paragraphs) if "Grupa" in p.text or i == 0)
+        if "Grupa" not in doc.paragraphs[gi].text:
+            set_text(doc.paragraphs[0], "Grupa nr ........  data: 29.11.2026")
+        elif "........" not in doc.paragraphs[gi].text and "Grupa nr" in doc.paragraphs[gi].text:
+            set_text(doc.paragraphs[gi], "Grupa nr ........  data: 29.11.2026")
+    except StopIteration:
+        pass
+
     doc.save(str(DST))
     print("Wrote", DST, DST.stat().st_size)
 

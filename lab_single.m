@@ -22,7 +22,7 @@ cir = [0; 1];
 % d_floor=sqrt(50^2+(2*h)^2);
 % cir=trra_cir_multipath(fc,[d_los d_far d_side d_side d_floor],[1 0.5 0.5 0.5 0.5]);
 % snr=20;
-% s_tx = trra_set_sym_dur(s_tx, 305e-9);
+% s_tx = trra_set_sym_dur(s_tx, 315e-9);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -30,7 +30,7 @@ figure(1);
 trra_plot_cir(cir);
 
 s_tx = trra_sig_single();
-% s_tx = trra_set_sym_dur(s_tx, 310e-9);
+% s_tx = trra_set_sym_dur(s_tx, 315e-9);
 disp(['Symbol duration [s]: ', num2str(trra_get_sym_dur(s_tx))]);
 
 s_chan = trra_wchannel(s_tx, cir);

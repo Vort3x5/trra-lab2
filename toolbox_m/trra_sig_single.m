@@ -4,7 +4,7 @@ function sig = trra_sig_single()
   sps = 8;
   beta = 0.95;
   n_sym = 5000;
-  trra_rng(1);
+  local_seed(1);
   bits = randi([0 3], n_sym, 1);
   syms = exp(1j * (pi/4 + bits * pi/2));
   pulse = local_rrc(8, sps, beta);
@@ -18,6 +18,14 @@ function sig = trra_sig_single()
   sig.sps = sps;
   sig.beta = beta;
   sig.data_syms = syms;
+end
+
+function local_seed(seed)
+  if exist('rng', 'builtin') || exist('rng', 'file')
+    try, rng(seed, 'twister'); return; catch, end
+  end
+  rand('seed', seed); %#ok<*RAND>
+  randn('seed', seed);
 end
 
 function h = local_rrc(span, sps, beta)

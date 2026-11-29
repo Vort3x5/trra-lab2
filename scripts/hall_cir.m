@@ -1,5 +1,5 @@
-function [cir, path_lengths] = trra_hall_cir(h, fc)
-%TRRA_HALL_CIR  CIR hali 100x100x10 m (pkt 4 instrukcji).
+function [cir, path_lengths] = hall_cir(h, fc)
+%HALL_CIR  CIR hali 100x100x10 m (pkt 4 instrukcji).
   if nargin < 2, fc = 2.5e9; end
   d_los = 50;
   d_far = 150;

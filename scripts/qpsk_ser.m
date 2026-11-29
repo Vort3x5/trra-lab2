@@ -1,6 +1,9 @@
-function ser = trra_qpsk_ser(y_corr, tx_syms)
-%TRRA_QPSK_SER  Stopa błędów symbolowych vs nadane symbole QPSK.
-%   Obszary decyzyjne = ćwiartki (osie I/Q) dla konstelacji na przekątnych.
+function ser = qpsk_ser(y_corr, tx_syms)
+%QPSK_SER  Stopa bledow symbolowych vs nadane symbole QPSK.
+  if nargin < 2 || isempty(tx_syms)
+    ser = NaN;
+    return;
+  end
   y = y_corr(:);
   tx = tx_syms(:);
   y_idx = local_idx(y);
@@ -22,5 +25,5 @@ function idx = local_idx(z)
   refs = exp(1j * (pi/4 + (0:3)*pi/2));
   d = abs(z(:) - refs);
   [~, idx] = min(d, [], 2);
-  idx = idx - 1; % 0..3
+  idx = idx - 1;
 end

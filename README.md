@@ -6,35 +6,38 @@ TRRA (Transmisja radiowa) — laboratorium 2: propagacja wielodrogowa (QPSK + OF
 
 - `Boniuk_TRRA_lab2_v04.docx` — sprawozdanie
 - `TRRA_2_instrukcja_v04.pdf` — instrukcja
-- `lab_single.m` / `lab_ofdm.m` — szablony jak w instrukcji (podmiana `addpath` na labie)
-- `scripts/run_all_lab2.m` — **pełna generacja wykresów + `out/metrics.json`** (Octave/MATLAB)
-- `toolbox_m/` — implementacja API `trra_*` zgodna z instrukcją
-- `scripts/build_report.py` — tylko wkleja gotowe PNG + liczby do docx
+- `lab_single.m` / `lab_ofdm.m` — szablony jak w instrukcji
+- `scripts/run_all_lab2.m` — pełna generacja wykresów + `out/metrics.json`
+- `toolbox_m/` — **tylko 14 oficjalnych** funkcji `trra_*` (API jak w instrukcji)
+- `scripts/` — helpery sprawozdania (`band_edges`, `hall_cir`, `qpsk_ser`, `save_fig`, …) — zostają przy podmianie toolboxa
+- `scripts/build_report.py` — tylko wkleja PNG + liczby do docx
 - `out/` — wykresy PNG i metrics
 
 ## Pipeline (Octave → Word)
 
-Wszystkie wyniki i wykresy powstają w Octave/MATLAB z tych samych skryptów, które odpalisz na labie:
-
 ```bash
 cd lab2
 nix-shell -p octave xvfb-run ghostscript --run \
-  'xvfb-run -a octave -q --eval "cd(pwd); run('"'"'scripts/run_all_lab2.m'"'"')"'
+  'xvfb-run -a octave -q --eval "run('"'"'scripts/run_all_lab2.m'"'"')"'
 
 nix-shell -p python3Packages.python-docx --run \
   'python3 scripts/build_report.py'
 ```
 
-Na stanowisku MATLAB: w `run_all_lab2.m` / `lab_*.m` podmień
+Na stanowisku MATLAB w `run_all_lab2.m` / `lab_*.m` podmień tylko:
 
 ```matlab
 TOOLBOX = fullfile(ROOT, 'toolbox_m');
+% na:
+TOOLBOX = '/sciezka/do/oryginalnego/toolboxa_trra';
 ```
 
-na ścieżkę oryginalnego toolboxa z zajęć i odpal te same skrypty. Porównujesz te same przypadki, nie dwa różne programy.
+`addpath(HERE)` (katalog `scripts/`) zostaje — helpery sprawozdania nie znikają.
 
-## Szybki test toolboxa
+## Test przed labem (mock 14 funkcji)
 
 ```bash
-nix-shell -p octave --run 'octave -q scripts/verify_octave.m'
+bash scripts/mock_official_toolbox_test.sh
 ```
+
+Kopiuje `toolbox_m` do `out/_mock_toolbox` z wyłącznie 14 oficjalnymi plikami i odpala `run_all_lab2.m`.

@@ -9,7 +9,11 @@ function sig = trra_sig_ofdm()
   n_sym = 40;
   k0 = n_fft/2 - (n_carriers-1)/2; % 688 → k=3408 at DC
   carrier_idx = k0 + (0:n_carriers-1);
-  trra_rng(2);
+  if exist('rng', 'builtin') || exist('rng', 'file')
+    try, rng(2, 'twister'); catch, rand('seed', 2); randn('seed', 2); end %#ok<*RAND>
+  else
+    rand('seed', 2); randn('seed', 2); %#ok<*RAND>
+  end
   bits = randi([0 3], n_sym, n_carriers);
   data = exp(1j * (pi/4 + bits * pi/2));
   frames = [];
